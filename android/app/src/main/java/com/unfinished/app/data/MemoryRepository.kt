@@ -217,6 +217,19 @@ class MemoryRepository(
         dao.listCues(memoryId).filter { it.type != "PHOTO" }.map { it.copy(value = cipher.decrypt(it.value)) }
     }
     suspend fun recallHistory(memoryId: String) = withContext(Dispatchers.IO) { dao.listRecallSessions(memoryId) }
+    suspend fun matchesCaptureContext(memoryId: String, query: String): Boolean = withContext(Dispatchers.IO) {
+        if (query.isBlank()) return@withContext true
+        val encrypted=dao.findCaptureDraft(memoryId)?.encryptedSnapshot ?: return@withContext false
+        val metadata=JSONObject(cipher.decrypt(encrypted))
+        listOf("occurredDate","place","people").any { metadata.optString(it).contains(query,ignoreCase=true) }
+    }
+    suspend fun recallHistoryDetails(memoryId: String): List<RecallHistoryDetail> = transaction {
+        val reflections = dao.listReflections(memoryId).groupBy { it.recallSessionId }
+        dao.listRecallSessions(memoryId).map { session ->
+            RecallHistoryDetail(session.startedAt, session.recallContent?.let(cipher::decrypt),
+                reflections[session.id].orEmpty().map { cipher.decrypt(it.content) })
+        }
+    }
     suspend fun setRandomEnabled(enabled: Boolean) = transaction { dao.saveSettings(VaultSettingsEntity(scopeId, enabled)) }
     private suspend fun projection(): HomeProjection {
         val event = dao.activeEvent(scopeId)

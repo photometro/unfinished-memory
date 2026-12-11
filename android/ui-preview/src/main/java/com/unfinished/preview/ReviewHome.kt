@@ -17,7 +17,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-fun ReviewHome(encounter:Boolean,go:(String)->Unit){
+fun ReviewHome(encounter:Boolean,label:String,go:(String)->Unit){
     Column(Modifier.fillMaxSize()){
         Row(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(start=28.dp,end=24.dp),verticalAlignment=Alignment.CenterVertically){
             Text(LocalDate.now().format(DateTimeFormatter.ofPattern("M 月 d 日  ·  EEEE",Locale.CHINA)),style=MaterialTheme.typography.labelMedium,modifier=Modifier.weight(1f))
@@ -30,7 +30,7 @@ fun ReviewHome(encounter:Boolean,go:(String)->Unit){
             if(flexible){
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(28.dp)){
                     HomeHeadline(encounter)
-                    if(encounter)Invitation(Modifier.fillMaxWidth().heightIn(min=300.dp),flat=true){go("recall")}
+                    if(encounter)Invitation(Modifier.fillMaxWidth().heightIn(min=300.dp),label,flat=true){go("recall")}
                     RecordShape(Modifier.fillMaxWidth().heightIn(min=270.dp),false,flat=true){go("write")}
                     PastShape(Modifier.size(w*.52f).align(Alignment.End)){go("past")}
                     Spacer(Modifier.height(12.dp))
@@ -40,7 +40,7 @@ fun ReviewHome(encounter:Boolean,go:(String)->Unit){
                 if(encounter){
                     RecordShape(Modifier.offset(x=w*.08f,y=h*.60f).size(w*.49f,w*.47f),true){go("write")}
                     PastShape(Modifier.offset(x=w*.62f,y=h*.79f).size(w*.32f)){go("past")}
-                    Invitation(Modifier.offset(x=w*.24f,y=h*.20f).size(w*.72f)){go("recall")}
+                    Invitation(Modifier.offset(x=w*.24f,y=h*.20f).size(w*.72f),label){go("recall")}
                 }else{
                     RecordShape(Modifier.offset(x=w*.08f,y=h*.27f).size(w*.76f,w*.70f),false){go("write")}
                     PastShape(Modifier.offset(x=w*.56f,y=h*.67f).size(w*.40f)){go("past")}
@@ -55,7 +55,7 @@ private fun HomeHeadline(encounter:Boolean){
     val large=LocalDensity.current.fontScale>1.5f
     Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
         Text(if(encounter)"遇见，"else"今天，",style=MaterialTheme.typography.displayLarge.copy(fontSize=if(large)48.sp else 57.sp,lineHeight=if(large)56.sp else 66.sp,fontWeight=FontWeight(850),letterSpacing=(-2.5).sp))
-        Text(if(encounter)"50 天前的自己。"else"想记点什么？",style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.Normal))
+        Text(if(encounter)"过去的自己。"else"想记点什么？",style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight.Normal))
     }
 }
 
@@ -86,12 +86,12 @@ private fun PastShape(modifier:Modifier,action:()->Unit){
 }
 
 @Composable
-private fun Invitation(modifier:Modifier,flat:Boolean=false,action:()->Unit){
+private fun Invitation(modifier:Modifier,label:String,flat:Boolean=false,action:()->Unit){
     Surface(onClick=action,modifier=modifier,shape=if(flat)RoundedCornerShape(48.dp)else LocalCookie.current,color=MaterialTheme.colorScheme.tertiaryContainer,contentColor=MaterialTheme.colorScheme.onTertiaryContainer){
         Column(Modifier.fillMaxSize().padding(28.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp,Alignment.CenterVertically)){
-            Text("50 天前的一段记录",style=MaterialTheme.typography.labelMedium)
+            Text("一段过去的记录",style=MaterialTheme.typography.labelMedium)
             Text("先回忆一下",style=MaterialTheme.typography.headlineSmall.copy(fontWeight=FontWeight(750)))
-            Text("2026.10.21",style=MaterialTheme.typography.labelMedium)
+            Text(label,style=MaterialTheme.typography.labelMedium)
             UiIcon("forward",Modifier.padding(top=12.dp).size(26.dp))
         }
     }

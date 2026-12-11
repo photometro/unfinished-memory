@@ -2,10 +2,11 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
     id 'org.jetbrains.kotlin.plugin.compose'
+    id 'org.jetbrains.kotlin.kapt'
 }
 
-// A native, UI-only acceptance entry. Uses the ordinary debug identity/signing.
-// It does not depend on :app, open its database, or access its private media.
+// Native UI integration entry using the ordinary debug identity and signing.
+// It reuses the existing local data, media and AI configuration implementation.
 android {
     namespace 'com.unfinished.preview'
     compileSdk 36
@@ -18,7 +19,9 @@ android {
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
     buildTypes {
-        debug { }
+        debug {
+            if (project.hasProperty('integrationIsolated')) applicationIdSuffix '.uiintegration'
+        }
         release { minifyEnabled false }
     }
     compileOptions {
@@ -27,6 +30,11 @@ android {
     }
     kotlinOptions { jvmTarget = '21' }
     buildFeatures { compose true }
+    sourceSets.main.java {
+        srcDir '../app/src/main/java/com/unfinished/app/data'
+        srcDir '../app/src/main/java/com/unfinished/app/sync'
+        srcDir '../app/src/main/java/com/unfinished/app/ai'
+    }
     packaging { resources.excludes += '/META-INF/{AL2.0,LGPL2.1}' }
 }
 
@@ -36,12 +44,16 @@ dependencies {
     implementation 'androidx.core:core-ktx:' + rootProject.ext.coreKtxVersion
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:' + rootProject.ext.lifecycleVersion
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'androidx.room:room-runtime:2.7.2'
+    implementation 'androidx.room:room-ktx:2.7.2'
+    kapt 'androidx.room:room-compiler:2.7.2'
     implementation 'androidx.compose.ui:ui'
     implementation 'androidx.compose.ui:ui-tooling-preview'
     implementation 'androidx.compose.material3:material3'
     debugImplementation 'androidx.compose.ui:ui-tooling'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.room:room-testing:2.7.2'
     androidTestImplementation platform("androidx.compose:compose-bom:${rootProject.ext.composeBomVersion}")
     androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
     debugImplementation 'androidx.compose.ui:ui-test-manifest'

@@ -58,6 +58,7 @@ data class HomeProjection(
 data class ScheduleResult(val encounter: EncounterProjection?, val reason: String)
 data class ReadRequest(val memoryId: String, val sessionId: String?, val actionId: String, val source: String)
 data class RecallResult(val session: RecallSessionEntity, val original: String?)
+data class RecallHistoryDetail(val startedAt: Long, val recall: String?, val reflections: List<String>)
 
 class ProtocolTime(val clock: Clock = Clock.systemUTC(), val zone: () -> ZoneId = { ZoneId.systemDefault() }) {
     fun now() = clock.millis()
