@@ -2964,3 +2964,139 @@ R3保留R2本地／后端两部分，分别批准实施与留证；本地通过�
 ### 非阻塞备注
 
 R3不增加同级编号，保留R2分阶段路线；第16／17条按本地与后端交接，不因本轮规则收口提前验收。交付／签名等仍有待决，决策状态使用needs-decision，不撤销已确认路线。下一拟推进任务为#11，仍须用户批准实施；APK交付不授权外部发布。学校最终前后端＋数据库要求、ECS暂缓与旧资料保护不变。
+
+## 18. 本地工作台跨聊天设计协同
+
+### 契约元数据
+- 契约格式：ideas-contract/v2
+- 条目编号：18
+- 契约修订：R1
+- 决策状态：confirmed
+- 实施状态：verified
+- 条目档位：standard
+- 验证档位：web-ui
+- 额外检查：data
+- 依赖条目：无
+
+### 用户目标
+让 UI 探索与手帐设计分别推进，又能看到共享设计边界、彼此反馈、实际产物与版本差异。工作台是可追溯的协调层，不代替正式产品决定。
+
+### 已确认决策
+用户于2026-10-24要求“请你按照你的计划，来更新工作台吧”，批准本地双向协同方案。沿用现有蓝灰桌面工作台；不验证窄屏。服务单写者，STDIO MCP经本机API读上下文、回报进展、提交反馈和变更提案。共享约定只由用户发布；聊天读过、反馈一致、产物实现、测试、用户验收分别记录。先登记首页复用组件、主题与手帐风格适配、DIY编辑边界三个议题，不伪造已经发布或已对齐。
+
+### 实施范围
+共享议题及不可变版本；分模块简报、上下文快照、回报/回执来源验证、过期提醒、幂等和冲突保护；现有写接口鉴权、同进程共享队列和进程锁；MCP适配；桌面协同页面；record-ideas/implement-ideas可选接入与兼容检查；接入说明及隔离验证。两个既有聊天的真实收发验证仅在明确获得消息授权后进行。
+
+### 非目标
+不修改App原型、手帐编辑器或Android；不自动唤醒聊天、派发开发、替用户批准产品、推送Git或上传Dify；不安装系统后台任务；不把来源验证等同内容真实或人工验收。
+
+### 当前事实与证据
+现有workbench为React/Vite+Node，chat-progress.json保留来源原文、事项与手动覆盖；sync-once脚本原先独立写文件，需改经API；UI与手帐聊天cwd相同，不能用目录证明身份。证据来自本轮源码、进程8808及既有独立方案审查。知识库本次不检索：无外部检索授权，保留本地证据。
+
+### 历史问题防复发
+不能把助手报告/测试当用户认可；旧版本反馈不得提升到新版本；MCP声明的sourceId不是可信身份；同operationId不同载荷拒绝；同步与回报不重复产生项目进展。
+
+### 复用映射
+复用ChatSyncService同一个JsonStore实例、既有聊天来源和只读采集；复用蓝灰导航、Phosphor与现有组件；不增加第二份进度事实库。
+
+### 实施清单
+1. 登记契约、备份与基线，确定协同数据和权限接口。
+2. 实现协同领域、共享队列、版本冲突、幂等、来源验证和写鉴权。
+3. 实现受限STDIO MCP适配与只经API的CLI；登记本地配置，不声称热加载成功。
+4. 增加共享设计桌面页面、模块并列反馈、版本差异及接入状态。
+5. 给两个skill增加项目可选协议，保留旧契约兼容并验证。
+6. 隔离测试、桌面实看与独立审查；有授权才做两个既有聊天真实回执验证，否则保留待验收。
+
+### 文件范围
+F:/Projects/unfinished/workbench/；本清单#18；C:/Users/43124/.codex/skills/record-ideas/；C:/Users/43124/.codex/skills/implement-ideas/；C:/Users/43124/.codex/config.toml中的新增本地MCP登记。既有其他文件不改。
+
+### 禁止事项
+不写入假接入/假认可；不经MCP发布约定；不输出凭据；不读写未登记任意路径；不覆盖旧状态/手动安排；不向既有聊天发消息除非获得明确授权。
+
+### 验收契约
+| 验收项 | 方法／命令 | 通过条件 | 证据要求 |
+|---|---|---|---|
+| 数据与版本 | node:test隔离fixture | 旧状态保留、CAS冲突拒绝、旧反馈过期、重复操作幂等 | 测试结果 |
+| 权限及来源 | HTTP/MCP与采集隔离测试 | 旧新写接口受保护、错误聊天不验证、无发布MCP能力 | 测试结果 |
+| MCP与离线 | stdio客户端集成、停止服务重试 | 工具可调用、不可用明确报错、不自动唤醒 | 集成记录 |
+| 桌面交互 | 1280/1440/1920浏览器、构建 | 议题、发布确认、差异、模块状态与错误可操作 | 截图/QA |
+| skill兼容 | skill校验、契约回归 | 非接入项目不变、旧v2兼容、可选字段有效 | 校验记录 |
+| 真实接入 | 经授权给UI/手帐聊天分别读简报并回执 | 两聊天各有与源消息一致的回执，不冒充验收 | 原聊天证据；未获授权保持待验收 |
+
+### 停止条件
+产品范围变化回到确认；出现未知/损坏状态不覆盖；写锁冲突不启动第二写者；未获得消息授权时不进行真实聊天试发，其他隔离验证继续。
+
+### 回滚路径
+停止本次服务，按state/backups/coordination-20261024逐项恢复；保留新回报证据，不将旧备份无条件覆盖后续用户数据。移除新增MCP登记可禁用接入；skill原件已备份。
+
+### 阻塞决策
+- 暂无
+
+### 非阻塞备注
+真实既有聊天试发的授权独立于工作台实现，缺少时整条保持pending-validation；不会伪造完成。Dify/Git未请求。
+
+### 交付约定
+- Dify 检索：未授权
+- Dify 上传：none
+- Git 同步：none
+- 授权来源：当前用户仅授权本地工作台更新，未请求外部交付
+
+### 实施运行
+- Run ID：WB-20261024-18-01
+- 执行模式：new
+- 前次 Run ID：无
+- 执行契约修订：R1
+- 基线提交/工作区：main@5cdce4585df6ce3c866c56d3935883833ba207c0；workbench及design/docs参考原为未跟踪，原件与skill/config备份于workbench/state/backups/coordination-20261024；不暂存或提交
+- 候选版本：本地工作台 coordination-v1
+- Run 状态：completed
+- 当前阶段：completed
+- 文件白名单：本条文件范围内；不改其他产品代码
+- 启动时间：2026-10-24 Asia/Shanghai
+
+### 执行台账
+| 计划步骤 | 状态 | 实际改动 | 证据 | 偏差 |
+|---|---|---|---|---|
+| 登记契约、备份与基线，确定协同数据和权限接口。 | done | #18 R1；状态/清单/skill/config实体备份；核对main基线与既有未跟踪文件 | 开工new校验通过；state/backups/coordination-20261024 | 无 |
+| 实现协同领域、共享队列、版本冲突、幂等、来源验证和写鉴权。 | done | 同一store；不可变约定/快照；CAS/幂等；源回执；旧新写接口鉴权与写者锁 | evidence/coordination-tests.log 30/30通过 | D-01、D-02 |
+| 实现受限STDIO MCP适配与只经API的CLI；登记本地配置，不声称热加载成功。 | done | 六个受限工具、官方SDK、缓存离线说明、API-only CLI及Codex登记 | tests/mcp.test.mjs真实STDIO；当前聊天实际原生调用 | D-03 |
+| 增加共享设计桌面页面、模块并列反馈、版本差异及接入状态。 | done | 主导航/总览入口、三议题、并列来源状态、二次发布、版本对照、脏输入/冲突保护 | evidence/coordination-desktop/report.json 12项通过 | D-02 |
+| 给两个skill增加项目可选协议，保留旧契约兼容并验证。 | done | 单一协议、可选绑定、唯一schema/parser扩展；普通项目默认行为保留 | 90/90兼容用例；两skill quick_validate通过 | D-03 |
+| 隔离测试、桌面实看与独立审查；有授权才做两个既有聊天真实回执验证，否则保留待验收。 | done | 30领域/HTTP/MCP、12新桌面+14旧桌面回归；两聊天原生回执已核实；独立代码与视觉问题均复核关闭 | evidence/coordination-live/onboarding.json；两真实源消息；独立代码复核3/3；视觉复核通过 | D-02 |
+
+### 技术偏差
+- D-01（技术细化，无产品范围变更）：在现有chat-progress.json内增加可选coordination，不提升外层version；共用同一JsonStore队列。源消息必须逐字包含服务器签发标记与规范化回报文本，MCP参数只是身份声明。浏览器使用HttpOnly会话+CSRF，MCP使用忽略状态目录内的能力token；保护既有写端点。文件范围为workbench/lib、server、tests；以隔离测试验收。
+- D-02（审查后的实现修正）：上下文哈希覆盖相关事项和已核对的协同输入，保留实际发放brief/contentHash；含已核实非read回报的助手消息不二次归纳，独立事实需分别结构化回报；两个读取工具都返回另一模块提案；旧回执/反馈保留可见并过期，不冒充当前版。独立复核3/3通过；不改变已确认的产品边界。
+- D-03（接入与验证适配）：统一登记与skill协议名workbench-coordination/v1；MCP SDK固定1.32.2；quick_validate使用忽略状态目录内的PyYAML与Python UTF-8模式，解决缺依赖/Windows GBK，不修改系统Python或校验器；桌面QA服务静态构建产物，避免Vite调试WebSocket干扰。均为本条验证所需适配。
+
+### 项目协同
+- 协同绑定JSON：{"protocol":"workbench-coordination/v1","projectId":"unfinished","sourceId":"management","moduleId":"delivery","snapshotId":"ctx-8f26fa6c-1781-4534-b7d9-3d6f43b66cef","contextHash":"4dc5f87b51e421c525d9b39bdd617f533b8a0cf21e04d4a39cd32a917a8fd721","sharedDesignRevisions":[{"topicId":"home-components","revision":0},{"topicId":"theme-journal","revision":0},{"topicId":"diy-boundaries","revision":0}],"runId":"WB-20261024-18-01"}
+当前管理聊天实际通过原生MCP获取；三个议题均未发布，绑定只记录消费快照，不产生共识或产品授权。
+
+### 运行授权
+- Dify 上传：none
+- Git 同步：none
+- 授权来源：用户本轮明确选择“允许两条接入测试消息”；仅向UI探索与手帐设计各试发一条，不安排开发、不修改App；未授权外部Dify/Git交付。
+
+### 验证证据
+| 验收项 | 方法 | 结果 | 证据 |
+|---|---|---|---|
+| 数据与版本 | node:test隔离fixture | passed | evidence/coordination-tests.log；旧状态/手动数据、CAS、幂等、历史反馈均通过 |
+| 权限及来源 | HTTP及精确源回执测试 | passed | 同日志；新旧写接口拒绝无会话、错误聊天/用户角色不能核实；MCP不能发布 |
+| MCP与离线 | 官方SDK真实STDIO工具集成 | passed | tests/mcp.test.mjs；缓存带离线标记、离线写拒绝；未自动启动其他聊天 |
+| 桌面交互 | 构建与1280/1440/1920桌面QA | passed | evidence/coordination-desktop/report.json 12项；evidence/chat-sync-desktop/report.json 14项；独立视觉复核通过 |
+| skill兼容 | 两quick_validate、兼容评测、独立规则审查 | passed | 两skill均valid；90/90评测通过；未启用/同cwd/离线边界独立审查一致 |
+| 真实接入 | 经明确授权的两条测试消息及来源采集 | passed | evidence/coordination-live/onboarding.json；UI turn 01a16e0f-7c7a-7b10-8574-92763bc8d4e8；手帐 turn 01a16e0f-8b8b-7ee0-babf-24a0f4f93a0a；source-verified |
+
+### 交付记录
+- 本地报告：workbench/reports/unfinished_workbench_条目18_20261024_WB-20261024-18-01.md
+- 代码验收：verified仅针对本地工作台，不是App/原生或三个共享设计议题的用户验收。
+- 真实接入：UI/手帐两来源已核实；三个议题revision均为0、未发布；正式既有事项38、事件77未因接入测试增加。
+- Dify：not-requested；要求none。
+- Git：not-requested；要求none。原有未跟踪设计/文档/工作台文件保留，未提交、未推送。
+- 遗留限制：未来常规聊天需显式登记/读取协同协议；不自动派发或唤醒。构建有Framer客户端指令与大于500kB包警告，构建成功，未扩大为性能重构。
+
+## 19. 8812 原生 UI 视觉验收版
+
+2026-12-11，用户确认按照已讨论顺序推进，并明确「这轮第一轮还是重点放在UI的验收上面，功能性可以稍后」，指定参考 material-3-expressive skill。当前以 `design/shape-app-20261210/` 的8812定版原型为视觉基准；原B/首页DIY不恢复，旧#11签收与#12遗留不重写。
+
+独立实施契约与活动台账：[UI-8812-NATIVE-ROUND1.md](plans/UI-8812-NATIVE-ROUND1.md)。Run `UI-20261211-8812-01`、R1、pending-validation：0.5.0-ui1已同包同签覆盖魅族21，终包37标准视图、8深色、8大字与13导航/IME/横屏检查通过，等待用户主观视觉验收。新增原生 `ui-preview` 模块，以虚构样例验收UI，真实业务功能后置；旧业务/资料库未改。魅族18s本轮未连接。报告：[UI-20261211-8812-01.md](docs/implementation-reports/UI-20261211-8812-01.md)。本轮未执行Dify上传或Git同步。
