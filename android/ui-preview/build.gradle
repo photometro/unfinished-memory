@@ -1,0 +1,48 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+// A native, UI-only acceptance entry. Uses the ordinary debug identity/signing.
+// It does not depend on :app, open its database, or access its private media.
+android {
+    namespace 'com.unfinished.preview'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.unfinished.app'
+        minSdk 33
+        targetSdk 36
+        versionCode 5
+        versionName '0.5.0-ui1'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    buildTypes {
+        debug { }
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    kotlinOptions { jvmTarget = '21' }
+    buildFeatures { compose true }
+    packaging { resources.excludes += '/META-INF/{AL2.0,LGPL2.1}' }
+}
+
+dependencies {
+    implementation platform("androidx.compose:compose-bom:${rootProject.ext.composeBomVersion}")
+    implementation 'androidx.activity:activity-compose:' + rootProject.ext.activityComposeVersion
+    implementation 'androidx.core:core-ktx:' + rootProject.ext.coreKtxVersion
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:' + rootProject.ext.lifecycleVersion
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.compose.material3:material3'
+    debugImplementation 'androidx.compose.ui:ui-tooling'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation platform("androidx.compose:compose-bom:${rootProject.ext.composeBomVersion}")
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
+}

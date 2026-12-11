@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = 'unfinished-android'
-include ':app', ':macrobenchmark'
+include ':app', ':macrobenchmark', ':ui-preview'
