@@ -1,6 +1,9 @@
 package com.unfinished.preview
 
 import androidx.compose.animation.core.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -9,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -28,11 +32,13 @@ private const val demoFirst="下午没有安排，沿着海边一直走。"
 private const val demoBody="风把衣角吹得鼓起来，远处有一艘很小的船。走累了，就在台阶上坐了一会儿。\n\n也没有发生什么特别的事。只是这一刻，想留久一点。"
 
 @Composable
-fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify:(String)->Unit,catalog:()->Unit,
-    dark:Boolean,setDark:(Boolean)->Unit,palette:String,setPalette:(String)->Unit,scale:Float,setScale:(Float)->Unit,
+fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify:(String)->Unit,
+    dark:Boolean,themeMode:String,setThemeMode:(String)->Unit,palette:String,setPalette:(String)->Unit,scale:Float,setScale:(Float)->Unit,
     reduced:Boolean,setReduced:(Boolean)->Unit,saveDraft:(Boolean)->Unit,restoreDraft:()->Unit,gateway:LocalCaptureGateway,repository:MemoryRepository){
+    var writing by remember(r) { mutableStateOf(false) }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val title=when(r){
-        "write","journal"->"留下一段";"seal"->"封存这一段";"preview"->"原样预览";"clues"->"线索与照片";"context"->"可选背景"
+        "write","journal"->"留下一段";"ai-consent"->"AI 排成手帐";"seal"->"封存这一段";"preview"->"原样预览";"clues"->"线索与照片";"context"->"可选背景"
         "sealed"->"已经收好";"original"->"那一天";"response"->"此刻回应";"past","empty"->"过去";"memory"->"原始记录"
         "loading"->"正在收好";"save-error"->"尚未封存";"offline"->"离线也能留下";else->reviewPages.firstOrNull{it.id==r}?.title?:r
     }
@@ -49,18 +55,18 @@ fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify
                 "recall"->UiIconButton("停止回忆","more"){s.action("stop")}
                 "past"->UiIconButton("查看草稿","description"){go("drafts")}
                 "memory"->UiIconButton("记录信息","info"){notify("原文在实际显示后记录曝光。")}
-                "settings"->UiIconButton("页面验收目录","layers",action=catalog)
             }
         }
         if(r=="write"){
-            NoteEditor(s,go,notify,if(short)Modifier.height(400.dp)else Modifier.weight(1f))
+            NoteEditor(s,go,notify,if(short)Modifier.height(400.dp)else Modifier.weight(1f),writing,{writing=it})
         }else if(r=="journal"){
             JournalEditor(s,go,if(short)Modifier.height(400.dp)else Modifier.weight(1f))
         }else{
-            key(r){Column((if(short)Modifier.height(400.dp)else Modifier.weight(1f)).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp).padding(bottom=24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            val settingsPage = r in listOf("settings", "encounter-settings", "notifications", "ai-settings", "privacy", "data", "about")
+            key(r){Column((if(short)Modifier.height(400.dp)else Modifier.weight(1f)).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp).padding(top=if(settingsPage)12.dp else 0.dp,bottom=24.dp),verticalArrangement=Arrangement.spacedBy(if(settingsPage)0.dp else 12.dp)){
                 when(r){
                     "welcome"->{
-                        Spacer(Modifier.height(24.dp));Image(painterResource(R.drawable.brand_mark),"未完成图标",Modifier.size(84.dp))
+                        Spacer(Modifier.height(24.dp));Image(painterResource(R.drawable.peek_icon),"未完成图标",Modifier.size(84.dp))
                         UiIntro("把当下留下来，\n让记忆慢慢回来。","一句话、一张照片，或一页手帐，都可以留给未来的自己。")
                         UiSection("从这里开始"){InfoLine("notes","轻松留下，不必写得完整。");InfoLine("history","未来，再遇见过去的自己。");InfoLine("lock","查看与离开，都由你决定。")}
                         UiNotice("记录保存在本机；AI 排版与跨设备同步仍在开发中。")
@@ -89,6 +95,7 @@ fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify
                     }
                     "photo-manage"->{
                         Text("可调整顺序、逐张设置线索授权。",style=MaterialTheme.typography.bodyMedium)
+                        if(s.draft.photos.isEmpty()) EmptyPanel("还没有照片","你可以留下文字，也可以加入一张照片。","加入照片",{go("photos")})
                         s.draft.importErrors.forEachIndexed { index,error->UiNotice(error.substringBefore(" ["));UiButton("移除此失败项",kind="text"){s.dismissImportError(index)} }
                         s.draft.photos.forEachIndexed{i,photo->Surface(shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surfaceContainerLow){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
@@ -101,14 +108,11 @@ fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify
                         }}}
                     }
                     "ai-consent"->{
-                        UiIntro("换一种方式，\n留下同一刻。","AI 只整理当前稿的表达，不替你编写经历。原稿会一直保留，候选由你决定采用。")
-                        UiNotice("发送范围：当前文字与本次选定的照片。不会读取整个记忆库。","lock")
-                        UiField("想要的感觉（可不填）",s.place,{s.place=it},"例如：安静一点，留出更多空白",3)
-                        UiToggle("我同意使用当前内容生成候选","本轮为本地版式演示，不发送网络请求",s.aiAgree){s.aiAgree=it}
+                        AiLayoutEditor(s)
                     }
                     "ai-preview"->{
-                        Text("先看看，再决定。原稿仍然保留。",style=MaterialTheme.typography.bodyMedium)
-                        JournalPaper(true)
+                        Text("本地版式预览，原稿仍然保留。手帐保存尚未接入。",style=MaterialTheme.typography.bodyMedium)
+                        LayoutCandidate(s,gateway)
                     }
                     "convert"->{
                         UiIntro("留下内容，\n调整阅读顺序。","转回笔记后，文字与照片都会保留。先确认这次的阅读顺序。")
@@ -119,7 +123,6 @@ fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify
                         UiGroup{UiRow("继续最近的草稿","从本机资料库恢复","description",action=restoreDraft)}
                     }
                     "seal"->{
-                        UiIntro("把这一刻，\n留给未来。")
                         Surface(color=MaterialTheme.colorScheme.primaryContainer,shape=RoundedCornerShape(28.dp)){
                             Column(Modifier.fillMaxWidth().padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
                                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){UiIcon("notes");Text(s.title.ifBlank{"未命名"},style=MaterialTheme.typography.titleMedium)}
@@ -183,17 +186,33 @@ fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify
                     }
                     "sealed"->{
                         if(s.sealConfirmed){Outcome("bookmark","这一刻，\n已经收好。","以后，等它在合适的时候回来。");UiNotice("这段记录已保存到本机。")}
-                        else {Outcome("bookmark","封存完成页预览。","从验收目录打开时不会保存记录。")}
+                        else {Outcome("bookmark","尚未完成封存。","返回编辑后可以继续保存。")}
                     }
                     "recall"->{
-                        Row(Modifier.fillMaxWidth().padding(top=16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
-                            UiIcon("history",Modifier.size(28.dp),MaterialTheme.colorScheme.primary)
-                            Column{Text(s.encounter?.memory?.let{com.unfinished.app.data.V1Rules.displayLabel(it)}?:"暂无相遇",style=MaterialTheme.typography.titleMedium)}
+                        var bloomSettled by remember { mutableStateOf(reduced) }
+                        LaunchedEffect(Unit){bloomSettled=true}
+                        val bloomProgress by animateFloatAsState(if(bloomSettled||reduced)1f else 0f,animationSpec=if(reduced)snap() else spring(dampingRatio=.86f,stiffness=260f),label="encounter flower")
+                        val density=LocalDensity.current
+                        Row(Modifier.fillMaxWidth().padding(top=16.dp),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                            val day = s.encounter?.memory?.occurredAt?.let{java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate()}
+                            Column {
+                                if(day!=null){val days=java.time.temporal.ChronoUnit.DAYS.between(day,java.time.LocalDate.now()).coerceAtLeast(0);Row(verticalAlignment=Alignment.Bottom){Text("$days",style=MaterialTheme.typography.displayLarge.copy(fontWeight=FontWeight(800)),color=MaterialTheme.colorScheme.primary);Text(" 天前",style=MaterialTheme.typography.titleMedium)}} else Text("暂无相遇",style=MaterialTheme.typography.titleMedium)
+                                if(day!=null)Text(day.toString(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Surface(shape=LocalCookie.current,color=MaterialTheme.colorScheme.tertiaryContainer,modifier=Modifier.size(90.dp).graphicsLayer{val inv=1f-bloomProgress;scaleX=1f+inv*1.1f;scaleY=1f+inv*1.1f;translationX=with(density){(-105).dp.toPx()}*inv;translationY=with(density){140.dp.toPx()}*inv}){Box(contentAlignment=Alignment.Center){UiIcon("history",Modifier.size(30.dp),MaterialTheme.colorScheme.onTertiaryContainer)}}
                         }
-                        UiIntro("关于那一天，\n你还记得什么？","一点点也好。想不起来，也可以直接打开。")
-                        UiField("我记得……",s.recall,{s.recall=it},"",5)
-                        Text("这不是测试，不需要答对。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                        if(!s.stopped)s.cueText?.let { value->val cue=s.encounter?.let{it.remainingCues+it.shownCues}?.firstOrNull{it.value==value};if(cue!=null) VisibleReceipt("cue:${s.encounter!!.session.id}:${cue.id}",onVisible={repository.cueVisible(s.encounter!!.session.id,cue.id)}){UiNotice(value,"history")} }
+                        UiIntro("关于那一天，\n你还记得什么？","想起多少，就写多少。")
+                        SoftMemoryField(s.recall,{s.recall=it},"我记得……")
+                        val encounter=s.encounter
+                        val pending=encounter?.remainingCues?.firstOrNull{it.value==s.cueText}
+                        val displayed=(encounter?.shownCues.orEmpty()+listOfNotNull(pending)).distinctBy{it.id}
+                        displayed.forEach { cue->
+                            var visible by remember(cue.id){mutableStateOf(false)}
+                            LaunchedEffect(cue.id){visible=true}
+                            AnimatedVisibility(visible,enter=if(reduced) fadeIn(tween(0)) else fadeIn()+scaleIn(spring(dampingRatio=.7f,stiffness=500f),initialScale=.8f)){
+                                VisibleReceipt("cue:${encounter!!.session.id}:${cue.id}",onVisible={repository.cueVisible(encounter.session.id,cue.id)}){UiNotice(cue.value,"history")}
+                            }
+                        }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             UiButton(if(s.stopped)"已停止提示"else"给一点线索",Modifier.weight(1f),kind="tonal",enabled=!s.stopped){s.action("cue")}
                             UiButton("停止回忆",Modifier.weight(1f),kind="text",enabled=!s.stopped){s.action("stop")}
@@ -201,7 +220,7 @@ fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify
                     }
                     "response"->{
                         UiIntro("现在的你，\n有什么想说的？","回忆与此刻的回应会分开保存，不会改写当时。")
-                        UiField("写给此刻，也写给那时",s.response,{s.response=it},"也可以什么都不写。",7)
+                        SoftMemoryField(s.response,{s.response=it},"想对那时的自己说……")
                     }
                     "revisit-done"->Outcome("history","和那时的你，\n又靠近了一点。","当时的记录、这次的回忆，\n还有此刻的回应，各自留下。")
                     "past"->{
@@ -222,12 +241,10 @@ fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify
                         }}
                     }
                     "settings"->{
-                        UiIntro("用你喜欢的方式。")
-                        UiSection("阅读与外观"){UiGroup{UiRow("外观与阅读",if(dark)"深色模式"else"浅色模式","palette"){go("appearance")};UiToggle("减少动态效果","关闭位移与回弹，保留状态反馈",reduced,setReduced)}}
-                        UiSection("相遇的方式"){UiGroup{UiRow("遇见偏好","偶然遇见、暂缓与时间","history"){go("encounter-settings")};UiRow("通知","只提示有一次相遇，不展示原文","bell"){go("notifications")}}}
-                        UiSection("内容与连接"){UiGroup{UiRow("AI 提供方","可选，不影响本地记录","spark"){go("ai-settings")};UiRow("内容与隐私","线索、照片与发送范围","security"){go("privacy")};UiRow("数据管理","本轮演示内容说明","folder"){go("data")}}}
-                        UiGroup{UiRow("关于未完成","留一段今天，遇见一段过去","info"){go("about")}}
-                        UiGroup{UiRow("页面验收目录","37 个原生视图 · 仅本测试版","layers",action=catalog)}
+                        CompactSettingsSection("阅读与外观"){UiGroup{SettingsRow("外观与阅读",if(dark)"深色模式"else"浅色模式","palette"){go("appearance")};SettingsToggle("减少动态效果","关闭位移与回弹，保留状态反馈",reduced,setReduced)}}
+                        CompactSettingsSection("相遇的方式"){UiGroup{SettingsRow("遇见偏好","偶然遇见、暂缓与时间","history"){go("encounter-settings")};SettingsRow("通知","只提示有一次相遇，不展示原文","bell"){go("notifications")}}}
+                        CompactSettingsSection("内容与连接"){UiGroup{SettingsRow("AI 提供方","可选，不影响本地记录","spark"){go("ai-settings")};SettingsRow("内容与隐私","线索、照片与发送范围","security"){go("privacy")};SettingsRow("数据管理","本地记录与数据说明","folder"){go("data")}}}
+                        UiGroup{SettingsRow("关于未完成","留一段今天，遇见一段过去","info"){go("about")}}
                     }
                     "appearance"->{
                         UiSection("主色"){
@@ -242,7 +259,7 @@ fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify
                                 }
                             }
                         }
-                        UiSection("明暗"){UiSegments(listOf("浅色","深色"),if(dark)1 else 0){setDark(it==1)}}
+                        UiSection("明暗"){UiSegments(listOf("跟随系统","浅色","深色"),listOf("system","light","dark").indexOf(themeMode).coerceAtLeast(0)){setThemeMode(listOf("system","light","dark")[it])}}
                         UiSection("阅读字号"){UiSegments(listOf("标准","较大","200%"),if(scale>=2f)2 else if(scale>1f)1 else 0){setScale(listOf(1f,1.25f,2f)[it])}}
                         Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,shape=RoundedCornerShape(28.dp),modifier=Modifier.padding(top=16.dp)){
                             Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
@@ -255,82 +272,103 @@ fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify
                         }
                     }
                     "encounter-settings"->{
-                        UiIntro("让相遇，自然而然。")
-                        UiToggle("允许偶然遇见","不保证每次打开都有，也不承诺最晚日期",s.randomEnabled){s.action("random")}
-                        UiSection("暂缓"){Text("暂缓七天",style=MaterialTheme.typography.titleMedium);Text("这次不方便时，先把相遇放一放。",style=MaterialTheme.typography.bodyLarge)}
-                        UiSection("固定日期与静存"){Text("每段记忆在封存前单独选择。固定日期到期后只出现邀请，不自动揭开原文；静静保存的内容仍可在过去查阅。",style=MaterialTheme.typography.bodyLarge)}
-                        UiNotice("设置保存在本机。","lock")
+                        SettingsIntro("让相遇，自然而然。")
+                        PreferenceCard("允许偶然遇见",if(s.randomEnabled)"已开启。相遇时间不固定。" else "已关闭。仍可在过去查阅记录。","history",s.randomEnabled){s.action("random")}
+                        SettingsSection("遇见与封存说明"){
+                            GuidanceGroup(listOf(Triple("history","暂缓七天","在回忆页选择暂缓七天，已写下的回忆会保留。"),Triple("calendar","留给某一天","封存时选好日期，到那天只发出邀请，由你决定是否打开。"),Triple("bookmark","静静保存","记录不会主动出现，随时可以在过去查阅。")))
+                        }
+                        Spacer(Modifier.height(28.dp));SettingsHint("关闭偶然遇见，已封存的内容仍会保留。","lock")
                     }
                     "notifications"->{
-                        UiIntro("有相遇时，\n轻轻提醒一下。")
-                        Text("相遇提醒尚未接入。",style=MaterialTheme.typography.bodyMedium)
-                        Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=RoundedCornerShape(24.dp),modifier=Modifier.padding(vertical=20.dp)){
-                            Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){InfoLine("bell","未完成");Text("有一段过去，想和你见面。",style=MaterialTheme.typography.bodyLarge);Text("现在",style=MaterialTheme.typography.bodySmall)}
-                        }
-                        UiNotice("UI 验收版不会请求通知权限或发出真实通知。")
+                        SettingsIntro("有相遇时，\n轻轻提醒一下。")
+                        PreferenceCard("允许相遇提醒（仅预览）",if(s.notificationPreviewEnabled)"预览开关已开启，不会发出通知。" else "预览开关已关闭。","bell",s.notificationPreviewEnabled){s.notificationPreviewEnabled=it}
+                        SettingsSection("锁屏预览"){NotificationPreview()}
+                        Spacer(Modifier.height(28.dp));SettingsHint("通知功能尚未接入，不会请求通知权限或发出通知。")
                     }
                     "ai-settings"->{
-                        Text("只在你主动发起排版时使用。不配置，也能记录、做手帐、封存和查阅。",style=MaterialTheme.typography.bodyLarge)
-                        UiField("服务地址",s.aiBase,{s.aiBase=it},"https://example.com/v1")
-                        UiField("模型名称",s.aiModel,{s.aiModel=it},"填写提供方的模型名称")
-                        OutlinedTextField(s.aiKey,{s.aiKey=it},Modifier.fillMaxWidth(),label={Text("API Key")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),singleLine=true)
-                        UiNotice("密钥加密保存在本机。测试连接时会向提供方发送一条测试请求。","lock")
-                        UiButton("测试连接",Modifier.fillMaxWidth(),kind="outlined"){s.action("ai-test")}
+                        ProviderSummary(s.aiBase.isNotBlank()&&s.aiModel.isNotBlank())
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            ProviderField("服务地址",s.aiBase,{s.aiBase=it},"https://example.com/v1")
+                            ProviderField("模型名称",s.aiModel,{s.aiModel=it},"填写提供方的模型名称")
+                            ProviderField("API Key",s.aiKey,{s.aiKey=it},"填写密钥",secret=true)
+                        }
+                        Spacer(Modifier.height(28.dp));SettingsHint("密钥加密保存在本机。测试连接时会向提供方发送一条测试请求。","lock");Spacer(Modifier.height(28.dp))
+                        UiButton("保存配置",Modifier.fillMaxWidth(),"check"){s.action("ai-save")}
+                        Spacer(Modifier.height(12.dp));UiButton("测试连接",Modifier.fillMaxWidth(),kind="outlined"){s.action("ai-test")}
                     }
                     "privacy"->{
-                        UiIntro("每一步，\n都由你决定。")
-                        PrivacyItem("lock","先留在本机","核心记录与查阅不要求登录，也不依赖 AI 在线。")
-                        PrivacyItem("history","提示与原文分开","候选线索只有主动采用才会保存；照片逐张授权，默认不用于回忆线索。")
-                        PrivacyItem("spark","只发送当前内容","排版前说明发送范围，不授权读取整个记忆库。")
+                        SettingsIntro("每一步，\n都由你决定。")
+                        GuidanceGroup(listOf(Triple("lock","先留在本机","核心记录与查阅不要求登录，也不依赖 AI 在线。"),Triple("history","提示与原文分开","候选线索只有主动采用才会保存；照片逐张授权，默认不用于回忆线索。"),Triple("spark","只使用当前内容","排版前说明发送范围，不授权读取整个记忆库。")), privacy=true)
                         UiSection("本地锁"){
                             OutlinedTextField(s.lockPin,{s.lockPin=it.filter(Char::isDigit).take(8)},modifier=Modifier.fillMaxWidth(),label={Text(if(s.lockEnabled)"输入 PIN 关闭本地锁"else"设置至少 4 位数字 PIN")},visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),singleLine=true)
                             UiButton(if(s.lockEnabled)"关闭本地锁"else"启用本地锁",kind="outlined"){s.action("lock")}
                         }
                     }
                     "data"->{
-                        UiSection("本地记录"){
-                            Text("${s.memories.count{it.state in listOf("SEALED","ARCHIVED")}}",style=MaterialTheme.typography.displayMedium,color=MaterialTheme.colorScheme.primary);Text("段已封存记录",style=MaterialTheme.typography.bodyMedium)
-                            UiGroup{UiRow("导出功能","功能轮次接入","folder"){notify("首轮只验收 UI，尚未接入真实导出。")}}
+                        SettingsSection("本地记录",top=false){
+                            StorageTotals(s.memories.count{it.state in listOf("SEALED","ARCHIVED")},s.memories.count{it.state=="DRAFT"})
+                            Spacer(Modifier.height(2.dp));Surface(shape=RoundedCornerShape(topStart=4.dp,topEnd=4.dp,bottomStart=24.dp,bottomEnd=24.dp),color=MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()){
+                                Row(Modifier.fillMaxWidth().clickable{notify("导出功能尚未接入。")}.padding(20.dp),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically){
+                                    UiIcon("folder",color=MaterialTheme.colorScheme.onSurface)
+                                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){Text("导出功能",style=MaterialTheme.typography.bodyLarge);Text("尚未接入",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+                                    UiIcon("forward",Modifier.size(20.dp),MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                         }
-                        UiSection("云端与其他设备"){InfoLine("cloud","尚未接入同步");Text("保存在本机，不等于已经备份到云端。",style=MaterialTheme.typography.bodyLarge)}
-                        UiNotice("记录保存在本机资料库。","lock")
+                        SettingsSection("云端与其他设备"){
+                            Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()){
+                                Row(Modifier.padding(20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.Top){
+                                    UiIcon("cloud",Modifier.size(20.dp),MaterialTheme.colorScheme.primary)
+                                    Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                        Text("尚未接入同步",style=MaterialTheme.typography.titleMedium)
+                                        Text("保存在本机，不等于已经备份到云端。",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                        SettingsSection("重置") {Text("本机数据重置功能尚未接入。",style=MaterialTheme.typography.bodyMedium);Spacer(Modifier.height(16.dp));UiButton("重置本机数据",Modifier.fillMaxWidth(),"refresh",kind="outlined",enabled=false){}}
                     }
                     "about"->{
-                        Column(Modifier.fillMaxWidth().padding(vertical=40.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(24.dp)){
-                            Image(painterResource(R.drawable.brand_mark),"未完成图标",Modifier.size(110.dp))
+                        Surface(shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerLow){Column(Modifier.fillMaxWidth().padding(vertical=40.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(24.dp)){
+                            Image(painterResource(R.drawable.peek_icon),"未完成图标",Modifier.size(110.dp))
                             Text("未完成",style=MaterialTheme.typography.headlineLarge)
                             Text("把当下留下来，\n让记忆在合适的时候回来。",style=MaterialTheme.typography.bodyLarge,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-                            Text("0.5.0-ui1 · 原生 UI 验收版",style=MaterialTheme.typography.bodySmall)
-                        }
-                        UiGroup{UiRow("页面验收目录","37 个原生页面和状态","layers",action=catalog);UiRow("图标与组件","这套界面的共用语言","notes"){go("system")}}
+                        }}
+                        Spacer(Modifier.height(28.dp))
+                        UiGroup{UiRow("开源许可","查看使用的开源软件及许可","description"){go("licenses")};UiRow("图标与组件","看看未完成的设计语言","layers"){go("system")}}
+                        Text("0.5.0-ui2 · 开发版",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.fillMaxWidth().padding(top=20.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                    "licenses"->{
+                        val context=androidx.compose.ui.platform.LocalContext.current
+                        val apache=remember { context.assets.open("Apache-2.0.txt").bufferedReader().use { it.readText() } }
+                        UiIntro("开源许可","感谢开源社区为未完成提供的支持。")
+                        Text("已核对的主要组件",style=MaterialTheme.typography.titleMedium)
+                        Text("AndroidX、Jetpack Compose、Material 3、Room、Kotlin 和 Kotlin 协程：Apache License 2.0。",style=MaterialTheme.typography.bodyMedium)
+                        UiNotice("本页目前列出主要直接依赖；传递依赖及其声明仍在核对中。")
+                        UiSection("Apache License 2.0"){Text(apache,style=MaterialTheme.typography.bodySmall)}
                     }
                     "system"->{
-                        UiIntro("形状各司其职。","同一套颜色、文字和操作反馈。")
+                        UiIntro("未完成的设计语言。","颜色、文字与形状，让每一次记录和相遇保持熟悉。")
                         UiSection("文字角色"){
                             Text("留在今天",style=MaterialTheme.typography.displayMedium)
                             Text("一段记忆的标题",style=MaterialTheme.typography.headlineLarge)
                             Text("线索与照片授权",style=MaterialTheme.typography.titleLarge)
                             Text("正文用于表达完整内容。中文优先阅读，不依赖装饰字形。",style=MaterialTheme.typography.bodyLarge)
                         }
-                        UiSection("按钮与状态"){
-                            UiButton("主要操作",icon="check"){};UiButton("次要操作",kind="tonal"){};UiButton("描边操作",kind="outlined"){};UiButton("文字操作",kind="text"){};UiButton("尚不可用",enabled=false){}
-                        }
+                        UiSection("色彩"){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf(MaterialTheme.colorScheme.primary,MaterialTheme.colorScheme.primaryContainer,MaterialTheme.colorScheme.secondaryContainer,MaterialTheme.colorScheme.tertiaryContainer).forEach{color->Box(Modifier.weight(1f).height(56.dp).background(color,RoundedCornerShape(16.dp)))}}}
                         UiSection("图标"){
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){listOf("notes","draw","history","photo","lock","palette").forEach{UiIcon(it)}}
                         }
                     }
                     "loading"->{
                         Spacer(Modifier.height(64.dp))
-                        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){Surface(shape=LocalCookie.current,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(96.dp)){Box(contentAlignment=Alignment.Center){UiIcon("bookmark",Modifier.size(36.dp))}}}
+                        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterStart){Surface(shape=LocalCookie.current,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(80.dp)){Box(contentAlignment=Alignment.Center){UiIcon("bookmark",Modifier.size(32.dp))}}}
                         UiIntro("正在收好这一段","内容仍在这里，保存完成后再离开。")
-                        if(reduced)LinearProgressIndicator(progress={.55f},modifier=Modifier.fillMaxWidth())else LinearProgressIndicator(modifier=Modifier.fillMaxWidth())
-                        Text("UI 加载状态预览",style=MaterialTheme.typography.bodySmall)
+                        WavyLoading(reduced)
                     }
                     "save-error"->{
                         Spacer(Modifier.height(64.dp));UiIcon("warning",Modifier.size(48.dp),MaterialTheme.colorScheme.error)
                         UiIntro("这次没有收好。","文字、照片和选择都还在。\n可以重试，也可以先回去编辑。")
-                        UiButton("重新保存",Modifier.fillMaxWidth(),"refresh"){saveDraft(true)}
-                        UiButton("返回编辑",Modifier.fillMaxWidth(),kind="outlined"){go("write")}
                     }
                     "empty"->EmptyPanel("这里，还是空白。","不必等到特别的日子。\n一句话，也可以成为以后的一次相遇。","留下一段",{go("write")})
                     "offline"->{
@@ -343,8 +381,219 @@ fun ReviewScreen(r:String,s:ReviewSession,go:(String)->Unit,back:()->Unit,notify
                 }
             }}
         }
-        ReviewFooter(r,s,go,notify,saveDraft)
+        ReviewFooter(r,s,go,notify,saveDraft,writing){focusManager.clearFocus();writing=false}
     }
+    }
+}
+
+@Composable
+private fun CompactSettingsSection(title:String,content:@Composable ColumnScope.()->Unit){
+    Column(Modifier.fillMaxWidth().padding(bottom=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Text(title,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
+        content()
+    }
+}
+
+@Composable
+private fun SettingsRow(title:String,sub:String,icon:String,action:()->Unit){
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).clickable(onClick=action).heightIn(min=68.dp).padding(horizontal=16.dp,vertical=10.dp).semantics(mergeDescendants=true){},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+        UiIcon(icon,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(title,style=MaterialTheme.typography.bodyLarge);Text(sub,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+        UiIcon("forward",Modifier.size(20.dp),MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SettingsToggle(title:String,sub:String,checked:Boolean,onChange:(Boolean)->Unit){
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).heightIn(min=68.dp).padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){Text(title,style=MaterialTheme.typography.bodyLarge);Text(sub,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}
+        Switch(checked,onChange,modifier=Modifier.semantics{contentDescription=title},thumbContent=if(checked){{UiIcon("check",Modifier.size(16.dp))}}else null)
+    }
+}
+
+@Composable
+private fun SettingsIntro(title:String){
+    Text(title,style=if(LocalDensity.current.fontScale>1.5f)MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineLarge,modifier=Modifier.padding(top=12.dp,bottom=28.dp))
+}
+
+@Composable
+private fun SettingsSection(title:String,top:Boolean=true,content:@Composable ColumnScope.()->Unit){
+    Column(Modifier.fillMaxWidth().padding(top=if(top)28.dp else 0.dp)){
+        Text(title,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary,modifier=Modifier.padding(bottom=12.dp))
+        content()
+    }
+}
+
+@Composable
+private fun SettingsHint(text:String,icon:String="info"){
+    Row(Modifier.fillMaxWidth().padding(horizontal=4.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        UiIcon(icon,Modifier.size(20.dp),MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun PreferenceCard(title:String,detail:String,icon:String,checked:Boolean,onChange:(Boolean)->Unit){
+    val bg=if(checked)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val fg=if(checked)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    Surface(color=bg,contentColor=fg,shape=RoundedCornerShape(24.dp),modifier=Modifier.fillMaxWidth()){
+        if(LocalDensity.current.fontScale>1.5f) Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                Surface(shape=RoundedCornerShape(16.dp),color=if(checked)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,contentColor=if(checked)MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(48.dp)){Box(contentAlignment=Alignment.Center){UiIcon(icon,Modifier.size(24.dp))}}
+                Switch(checked,onChange,modifier=Modifier.semantics{contentDescription=title},thumbContent=if(checked){{UiIcon("check",Modifier.size(16.dp))}}else null)
+            }
+            Text(title,style=MaterialTheme.typography.titleMedium);Text(detail,style=MaterialTheme.typography.bodySmall)
+        } else Row(Modifier.padding(horizontal=16.dp,vertical=24.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+            Surface(shape=RoundedCornerShape(16.dp),color=if(checked)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,contentColor=if(checked)MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(48.dp)){
+                Box(contentAlignment=Alignment.Center){UiIcon(icon,Modifier.size(24.dp))}
+            }
+            Column(Modifier.weight(1f)){Text(title,style=MaterialTheme.typography.titleMedium);Text(detail,style=MaterialTheme.typography.bodySmall)}
+            Switch(checked,onChange,modifier=Modifier.semantics{contentDescription=title},thumbContent=if(checked){{UiIcon("check",Modifier.size(16.dp))}}else null)
+        }
+    }
+}
+
+@Composable
+private fun GuidanceGroup(items:List<Triple<String,String,String>>,privacy:Boolean=false){
+    Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.surfaceContainerLow,modifier=Modifier.fillMaxWidth()){
+        Column(Modifier.padding(horizontal=20.dp)){
+            items.forEachIndexed { index,(icon,title,description)->
+                if(index>0)HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f))
+                Row(Modifier.fillMaxWidth().padding(vertical=if(privacy)20.dp else 16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    UiIcon(icon,Modifier.size(20.dp),MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(if(privacy)8.dp else 4.dp)){
+                        Text(title,style=MaterialTheme.typography.titleSmall)
+                        Text(description,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StorageTotals(sealed:Int,drafts:Int){
+    val entries=listOf(Triple(sealed,"封存记录",MaterialTheme.colorScheme.primaryContainer),Triple(drafts,"草稿",MaterialTheme.colorScheme.secondaryContainer))
+    @Composable fun Cell(count:Int,label:String,bg:Color,modifier:Modifier=Modifier){
+            Column(modifier.background(bg).heightIn(min=144.dp).padding(horizontal=20.dp,vertical=28.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                Text("$count",style=MaterialTheme.typography.displayMedium,color=MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(label,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+    }
+    if(LocalDensity.current.fontScale>1.5f) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart=24.dp,topEnd=24.dp)),verticalArrangement=Arrangement.spacedBy(2.dp)){
+        entries.forEach{(count,label,bg)->Cell(count,label,bg,Modifier.fillMaxWidth())}
+    } else Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart=24.dp,topEnd=24.dp)),horizontalArrangement=Arrangement.spacedBy(2.dp)){
+        entries.forEach{(count,label,bg)->Cell(count,label,bg,Modifier.weight(1f))}
+    }
+}
+
+@Composable
+private fun NotificationPreview(){
+    Surface(shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,modifier=Modifier.fillMaxWidth()){
+        Box(Modifier.padding(16.dp)){
+            Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(14.dp)){
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
+                    UiIcon("lock",Modifier.size(18.dp),MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp));Text("09:41",style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Surface(shape=RoundedCornerShape(22.dp),color=MaterialTheme.colorScheme.surface){
+                    Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+                        Image(painterResource(R.drawable.peek_icon),"",Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)))
+                        Column(Modifier.weight(1f)){
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("未完成",style=MaterialTheme.typography.titleSmall);Text("现在",style=MaterialTheme.typography.bodySmall)}
+                            Text("有一段过去，想和你见面。",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProviderSummary(configured:Boolean){
+    Surface(color=Color.Transparent,modifier=Modifier.fillMaxWidth()){
+        if(LocalDensity.current.fontScale>1.5f) Column(Modifier.padding(vertical=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            ProviderArt()
+            Text(if(configured)"AI 提供方已配置" else "AI 提供方可选",style=MaterialTheme.typography.titleLarge)
+            Text("可选配置，不影响本地记录与查阅。",style=MaterialTheme.typography.bodyMedium)
+        } else Row(Modifier.padding(vertical=20.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(16.dp)){
+            ProviderArt()
+            Column(Modifier.weight(1f)){Text(if(configured)"AI 提供方已配置" else "AI 提供方可选",style=MaterialTheme.typography.titleLarge);Text("可选配置，不影响本地记录与查阅。",style=MaterialTheme.typography.bodyMedium)}
+        }
+    }
+}
+
+@Composable
+private fun ProviderArt(){
+    Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.primaryContainer,RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){UiIcon("spark",Modifier.size(24.dp),MaterialTheme.colorScheme.onPrimaryContainer)}
+}
+
+@Composable
+private fun ProviderField(label:String,value:String,onChange:(String)->Unit,placeholder:String,secret:Boolean=false){
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal=20.dp,vertical=20.dp)){
+        Text(label,style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        BasicTextField(value,onChange,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription=label},singleLine=true,textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface),cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),visualTransformation=if(secret)androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,decorationBox={inner->Box(contentAlignment=Alignment.CenterStart){if(value.isEmpty())Text(placeholder,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,maxLines=1,softWrap=false,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis);inner()}})
+    }
+}
+
+@Composable
+private fun AiLayoutEditor(s:ReviewSession){
+    var details by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top=28.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+        Text("想怎么排？",style=MaterialTheme.typography.headlineLarge.copy(fontWeight=FontWeight(780)))
+        Box(Modifier.size(72.dp).rotate(-12f).background(MaterialTheme.colorScheme.primaryContainer,RoundedCornerShape(18.dp)),contentAlignment=Alignment.Center){
+            UiIcon("notes",Modifier.size(34.dp),MaterialTheme.colorScheme.onPrimaryContainer)
+            Box(Modifier.align(Alignment.BottomEnd).offset(x=8.dp,y=8.dp).size(38.dp).background(MaterialTheme.colorScheme.tertiaryContainer,LocalCookie.current),contentAlignment=Alignment.Center){UiIcon("spark",Modifier.size(24.dp),MaterialTheme.colorScheme.onTertiaryContainer)}
+        }
+    }
+    Text("先看预览，原稿会保留。",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(top=16.dp,bottom=12.dp))
+    Text("版式",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(top=16.dp))
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+        listOf("均衡","留白","错落").forEachIndexed{index,label->
+            val selected=s.aiLayout==index
+            val corner by animateDpAsState(if(selected)28.dp else 8.dp,spring(.8f,600f),label="layout selection")
+            Surface(onClick={s.aiLayout=index},modifier=Modifier.weight(1f).semantics{this.selected=selected;role=Role.RadioButton},shape=RoundedCornerShape(corner),color=if(selected)MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,contentColor=if(selected)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant){
+                Column(Modifier.height(112.dp).padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                    val c=LocalContentColor.current
+                    Canvas(Modifier.size(width=48.dp,height=44.dp)){
+                        val left=if(index==2)size.width*.18f else size.width*.15f
+                        drawRoundRect(c.copy(alpha=.42f),topLeft=androidx.compose.ui.geometry.Offset(left,2.dp.toPx()),size=androidx.compose.ui.geometry.Size(size.width*.65f,20.dp.toPx()),cornerRadius=androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+                        drawLine(c,androidx.compose.ui.geometry.Offset(size.width*.18f,29.dp.toPx()),androidx.compose.ui.geometry.Offset(size.width*.82f,29.dp.toPx()),strokeWidth=3.dp.toPx(),cap=StrokeCap.Round)
+                        drawLine(c,androidx.compose.ui.geometry.Offset(size.width*.18f,37.dp.toPx()),androidx.compose.ui.geometry.Offset(size.width*(if(index==1).54f else .67f),37.dp.toPx()),strokeWidth=3.dp.toPx(),cap=StrokeCap.Round)
+                    }
+                    Row(verticalAlignment=Alignment.CenterVertically){if(selected)UiIcon("check",Modifier.size(16.dp));Text(label,style=MaterialTheme.typography.labelLarge)}
+                }
+            }
+        }
+    }
+    Text("补充要求  选填",style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(top=18.dp))
+    BasicTextField(s.aiPrompt,{s.aiPrompt=it},modifier=Modifier.fillMaxWidth().heightIn(min=112.dp).background(MaterialTheme.colorScheme.surfaceContainerLow,RoundedCornerShape(24.dp)).padding(16.dp).semantics{contentDescription="补充要求"},textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface),cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),decorationBox={inner->Box{if(s.aiPrompt.isEmpty())Text("比如，照片大一点。",color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}})
+    Spacer(Modifier.height(32.dp))
+    Row(Modifier.fillMaxWidth().clickable{s.aiAgree=!s.aiAgree},verticalAlignment=Alignment.CenterVertically){Checkbox(s.aiAgree,{s.aiAgree=it});Text("允许本次排版使用这页内容和照片预览",style=MaterialTheme.typography.bodyMedium)}
+    Row(Modifier.fillMaxWidth().clickable{details=!details}.padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){UiIcon("info",Modifier.size(20.dp));Spacer(Modifier.width(12.dp));Text("使用说明",Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium);UiIcon("down",Modifier.size(20.dp).rotate(if(details)180f else 0f))}
+    if(details)Text("本地预览不会发送内容。原稿保留；手账保存与采用排版仍在开发中。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SoftMemoryField(value:String,onValueChange:(String)->Unit,placeholder:String){
+    BasicTextField(value,onValueChange,modifier=Modifier.fillMaxWidth().heightIn(min=150.dp).background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=.45f),RoundedCornerShape(28.dp)).padding(24.dp),textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface),cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),decorationBox={inner->Box{if(value.isEmpty())Text(placeholder,color=MaterialTheme.colorScheme.onSurfaceVariant);inner()}})
+}
+
+@Composable
+fun WavyLoading(reduced:Boolean){
+    val phase=if(reduced) 0f else { val transition=rememberInfiniteTransition(label="wave"); val animated by transition.animateFloat(0f,6.283185f,infiniteRepeatable(tween(1400,easing=LinearEasing)),label="wave phase"); animated }
+    val color=MaterialTheme.colorScheme.primary
+    val track=MaterialTheme.colorScheme.surfaceContainerHighest
+    Canvas(Modifier.fillMaxWidth().height(24.dp).semantics{contentDescription="正在加载"}){
+        val p=Path(); val shift=phase
+        drawLine(track,androidx.compose.ui.geometry.Offset(0f,size.height/2),androidx.compose.ui.geometry.Offset(size.width,size.height/2),strokeWidth=4.dp.toPx(),cap=StrokeCap.Round)
+        val start=size.width*(if(reduced).25f else .05f+.185f*(1f+kotlin.math.sin(phase)))
+        val width=size.width*.35f
+        for(i in 0..100){val x=start+width*i/100f;val y=size.height/2+ kotlin.math.sin(i/100f*24f+shift)*size.height*.17f;if(i==0)p.moveTo(x,y)else p.lineTo(x,y)}
+        drawPath(p,color,style=androidx.compose.ui.graphics.drawscope.Stroke(width=4.dp.toPx(),cap=StrokeCap.Round))
     }
 }
 
@@ -355,8 +604,8 @@ private fun parentRoute(r:String)=when(r){
 }
 
 @Composable
-private fun ReviewFooter(r:String,s:ReviewSession,go:(String)->Unit,notify:(String)->Unit,saveDraft:(Boolean)->Unit){
-    val has=r in listOf("welcome","write","journal","photo-manage","ai-consent","ai-preview","convert","seal","preview","clues","context","sealed","recall","original","response","revisit-done","memory","ai-settings","loading")
+private fun ReviewFooter(r:String,s:ReviewSession,go:(String)->Unit,notify:(String)->Unit,saveDraft:(Boolean)->Unit,writing:Boolean,finishWriting:()->Unit){
+    val has=r in listOf("welcome","write","journal","photo-manage","ai-consent","ai-preview","convert","seal","preview","clues","context","sealed","recall","original","response","revisit-done","memory","loading","save-error")
     if(!has)return
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal=24.dp).padding(top=12.dp,bottom=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         when(r){
@@ -369,56 +618,63 @@ private fun ReviewFooter(r:String,s:ReviewSession,go:(String)->Unit,notify:(Stri
                             UiButton("AI 排成手帐（开发中）",Modifier.fillMaxWidth(),"spark","text",enabled=false){}
                         }
                     }
-                }else Surface(color=MaterialTheme.colorScheme.surfaceContainerLow,shape=CircleShape){
-                    Row(Modifier.fillMaxWidth().padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
-                        UiButton("照片",Modifier.weight(1f),"photo","text"){go("photos")}
-                        UiButton("AI 排成手帐（开发中）",Modifier.weight(1.7f),"spark","text",enabled=false){}
+                    UiButton(if(writing)"完成" else "去封存",Modifier.fillMaxWidth(),"forward",enabled=writing||(!s.busy&&(s.body.isNotBlank()||s.draft.photos.isNotEmpty()))){if(writing)finishWriting() else go("seal")}
+                }else Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+                    Surface(modifier=Modifier.height(56.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=CircleShape,shadowElevation=4.dp){
+                    Row(Modifier.padding(4.dp),verticalAlignment=Alignment.CenterVertically){
+                        UiIconButton("照片","photo",highlight=true){go("photos")}
+                        UiIconButton("插入列表","list"){s.body += if(s.body.isBlank()) "• " else "\n• "}
+                        UiIconButton("AI 排版（演示）","spark"){go("ai-consent")}
                         UiIconButton("更多笔记操作","more"){go("drafts")}
-                    }
+                    }}
+                    UiButton(if(writing)"完成" else "去封存",Modifier.weight(1f),icon=if(writing)"check" else "forward",enabled=writing||(!s.busy&&(s.body.isNotBlank()||s.draft.photos.isNotEmpty()))){if(writing)finishWriting() else go("seal")}
                 }
-                UiButton("去封存",Modifier.fillMaxWidth(),"forward",enabled=!s.busy&&(s.body.isNotBlank()||s.draft.photos.isNotEmpty())){go("seal")}
             }
             "journal"->{
-                Surface(color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=CircleShape){Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
-                    UiIconButton("加入文字","text"){s.journalItems++;s.journalSelected=true}
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically){
+                Surface(modifier=Modifier.height(56.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,shape=CircleShape,shadowElevation=4.dp){Row(Modifier.padding(4.dp),verticalAlignment=Alignment.CenterVertically){
+                    UiIconButton("加入文字","text",highlight=true){s.journalItems++;s.journalSelected=true}
                     UiIconButton("加入照片","photo"){s.journalItems++;s.journalSelected=true}
                     UiIconButton("组件","sticky"){go("components")}
-                    UiIconButton("更多手帐操作","more"){go("convert")}
+                    UiIconButton("重新排版（演示）","spark"){go("ai-consent")}
                 }}
-                UiButton("去封存",Modifier.fillMaxWidth(),"forward",enabled=false){ }
+                UiButton("去封存",Modifier.weight(1f),icon="forward",enabled=false){}
+                }
                 Text("手帐编辑与保存仍在开发中。",style=MaterialTheme.typography.bodySmall)
             }
             "photo-manage"->UiButton("完成整理",Modifier.fillMaxWidth(),"check"){go("write")}
-            "ai-consent"->UiButton("生成候选版式",Modifier.fillMaxWidth(),"spark",enabled=s.aiAgree){go("ai-preview")}
-            "ai-preview"->{UiButton("采用这个版式",Modifier.fillMaxWidth(),"check"){s.journalItems=3;go("journal")};UiButton("保留原稿",Modifier.fillMaxWidth(),kind="text"){go("write")}}
-            "convert"->UiButton("确认转回笔记",Modifier.fillMaxWidth(),"check",enabled=false){}
+            "ai-consent"->UiButton("生成预览",Modifier.fillMaxWidth(),"spark",enabled=s.aiAgree){go("ai-preview")}
+            "ai-preview"->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){UiButton("保留原稿",Modifier.weight(1f),kind="tonal"){go("write")};UiButton("采用排版",Modifier.weight(1f),enabled=false){}}
+            "convert"->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){UiButton("保留手帐",Modifier.weight(1f),kind="tonal"){go("journal")};UiButton("采用笔记",Modifier.weight(1f),enabled=false){}}
             "seal"->UiButton("确认封存",Modifier.fillMaxWidth(),"bookmark"){saveDraft(true)}
             "preview"->UiButton("返回封存确认",Modifier.fillMaxWidth(),"back","outlined"){go("seal")}
             "clues","context"->UiButton("保留并返回",Modifier.fillMaxWidth(),"check"){go("seal")}
-            "sealed"->UiButton("回到今天",Modifier.fillMaxWidth(),"forward"){go("home")}
+            "sealed"->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){UiButton("查看过去",Modifier.weight(1f),kind="tonal"){go("past")};UiButton("回到今天",Modifier.weight(1f),"forward"){go("home")}}
             "recall"->{UiButton(if(s.recall.isBlank())"直接打开原记录"else"保留回忆，打开原记录",Modifier.fillMaxWidth(),"forward"){s.action("reveal")};UiButton("暂缓七天",Modifier.fillMaxWidth(),kind="text"){s.action("defer")}}
             "original"->UiButton("写下此刻的回应",Modifier.fillMaxWidth(),"forward",enabled=s.encounter?.session?.state=="REVEALED"){go("response")}
-            "response"->{UiButton("保存回应并完成",Modifier.fillMaxWidth(),"check",enabled=s.response.isNotBlank()){s.action("finish")};UiButton("这次先不写",Modifier.fillMaxWidth(),kind="text"){s.action("finish")}}
+            "response"->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){UiButton("这次先不写",Modifier.weight(1f),kind="tonal"){s.action("finish")};UiButton("保存回应",Modifier.weight(1f),enabled=s.response.isNotBlank()){s.action("finish")}}
             "revisit-done"->UiButton("回到今天",Modifier.fillMaxWidth(),"forward"){go("home")}
             "memory"->UiButton("查看回忆与回应",Modifier.fillMaxWidth(),"history","outlined"){s.action("history")}
-            "ai-settings"->UiButton("保存配置",Modifier.fillMaxWidth(),"check"){s.action("ai-save")}
             "loading"->UiButton("返回编辑",Modifier.fillMaxWidth(),kind="outlined"){go("write")}
+            "save-error"->Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){UiButton("返回编辑",Modifier.weight(1f),kind="tonal"){go("write")};UiButton("重新保存",Modifier.weight(1f)){saveDraft(true)}}
         }
     }
 }
 
 @Composable
-private fun NoteEditor(s:ReviewSession,go:(String)->Unit,notify:(String)->Unit,modifier:Modifier){
+private fun NoteEditor(s:ReviewSession,go:(String)->Unit,notify:(String)->Unit,modifier:Modifier,writing:Boolean,setWriting:(Boolean)->Unit){
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp)){
-        UiSegments(listOf("笔记","自由手帐"),0){if(it==1)go("journal")}
+        if(!writing) UiSegments(listOf("笔记","自由手帐"),0){if(it==1)go("journal")}
         Row(Modifier.padding(top=20.dp,bottom=22.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            UiIcon("calendar",Modifier.size(16.dp),MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(java.time.Instant.ofEpochMilli(s.draft.occurredAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString(),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primaryContainer,RoundedCornerShape(12.dp)),contentAlignment=Alignment.Center){UiIcon("calendar",Modifier.size(18.dp),MaterialTheme.colorScheme.onPrimaryContainer)}
+            val date=java.time.Instant.ofEpochMilli(s.draft.occurredAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            Text(date.format(java.time.format.DateTimeFormatter.ofPattern("yyyy年M月d日",java.util.Locale.CHINA)),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(date.format(java.time.format.DateTimeFormatter.ofPattern("EEEE",java.util.Locale.CHINA)),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
         }
-        BasicTextField(s.title,{s.title=it},Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{contentDescription="标题（可不填）"},enabled=!s.busy&&s.draftLoaded,textStyle=MaterialTheme.typography.headlineSmall.copy(color=MaterialTheme.colorScheme.onSurface),
+        BasicTextField(s.title,{s.title=it},Modifier.fillMaxWidth().heightIn(min=48.dp).onFocusChanged{if(it.isFocused)setWriting(true)}.semantics{contentDescription="标题（可不填）"},enabled=!s.busy&&s.draftLoaded,textStyle=MaterialTheme.typography.headlineLarge.copy(color=MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight(750)),
             cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),decorationBox={inner->Box{if(s.title.isEmpty())Text("标题",style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f));inner()}})
         Spacer(Modifier.height(20.dp))
-        BasicTextField(s.body,{s.body=it},Modifier.fillMaxWidth().heightIn(min=200.dp).semantics{contentDescription="笔记正文"},enabled=!s.busy&&s.draftLoaded,textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface),
+        BasicTextField(s.body,{s.body=it},Modifier.fillMaxWidth().heightIn(min=200.dp).onFocusChanged{if(it.isFocused)setWriting(true)}.semantics{contentDescription="笔记正文"},enabled=!s.busy&&s.draftLoaded,textStyle=MaterialTheme.typography.bodyLarge.copy(color=MaterialTheme.colorScheme.onSurface),
             cursorBrush=SolidColor(MaterialTheme.colorScheme.primary),decorationBox={inner->Box{if(s.body.isEmpty())Text("写下这一刻……",style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.6f));inner()}})
         if(s.draft.photos.isNotEmpty())UiButton("整理 ${s.draft.photos.size} 张照片",kind="text"){go("photo-manage")}
         Spacer(Modifier.height(80.dp))
@@ -500,31 +756,31 @@ private fun RecordPaper(s:ReviewSession,original:String?=null){
 }
 
 @Composable
-private fun JournalPaper(sample:Boolean){
+private fun LayoutCandidate(s:ReviewSession,gateway:LocalCaptureGateway){
     Surface(color=ReviewTokens.paper,contentColor=ReviewTokens.paperInk,shape=RoundedCornerShape(4.dp)){
-        Column(Modifier.fillMaxWidth().padding(24.dp),verticalArrangement=Arrangement.spacedBy(24.dp)){
-            Text(demoTitle,style=MaterialTheme.typography.headlineLarge)
-            Image(painterResource(R.drawable.shore),"候选中的海边照片",Modifier.fillMaxWidth().height(210.dp).rotate(-3f),contentScale=ContentScale.Crop)
-            Surface(color=ReviewTokens.lilac,modifier=Modifier.rotate(3f)){Text(demoFirst,style=MaterialTheme.typography.bodyLarge,modifier=Modifier.padding(24.dp),color=ReviewTokens.paperInk)}
-            Text(demoBody,style=MaterialTheme.typography.bodyLarge)
+        Column(Modifier.fillMaxWidth().padding(if(s.aiLayout==1)32.dp else 24.dp),verticalArrangement=Arrangement.spacedBy(if(s.aiLayout==1)36.dp else 20.dp)){
+            if(s.title.isNotBlank())Text(s.title,style=MaterialTheme.typography.headlineLarge)
+            s.draft.photos.forEachIndexed{index,photo->PhotoPreview(photo,gateway,Modifier.fillMaxWidth().height(180.dp).rotate(if(s.aiLayout==2&&index%2==0)-2f else 0f))}
+            if(s.body.isNotBlank())Text(s.body,style=MaterialTheme.typography.bodyLarge,color=ReviewTokens.paperInk)
+            if(s.title.isBlank()&&s.body.isBlank()&&s.draft.photos.isEmpty())Text("当前没有可预览的内容。",style=MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
 @Composable
 private fun Outcome(icon:String,title:String,sub:String){
-    Column(Modifier.fillMaxWidth().padding(top=44.dp,bottom=24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(28.dp)){
-        Surface(shape=if(icon=="history")CircleShape else LocalCookie.current,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(112.dp)){
-            Box(contentAlignment=Alignment.Center){UiIcon(icon,Modifier.size(42.dp),MaterialTheme.colorScheme.onPrimaryContainer)}
+    Column(Modifier.fillMaxWidth().padding(top=44.dp,bottom=24.dp),horizontalAlignment=Alignment.Start,verticalArrangement=Arrangement.spacedBy(24.dp)){
+        Surface(shape=LocalCookie.current,color=MaterialTheme.colorScheme.tertiaryContainer,modifier=Modifier.size(88.dp)){
+            Box(contentAlignment=Alignment.Center){UiIcon(if(icon=="bookmark")"check" else icon,Modifier.size(36.dp),MaterialTheme.colorScheme.onTertiaryContainer)}
         }
-        Text(title,style=MaterialTheme.typography.displayMedium,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
-        Text(sub,style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+        Text(title,style=MaterialTheme.typography.headlineLarge.copy(fontWeight=FontWeight(750)))
+        Text(sub,style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun EmptyPanel(title:String,sub:String,label:String,action:()->Unit){
-    Column(Modifier.fillMaxWidth().padding(top=64.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(24.dp)){
+    Column(Modifier.fillMaxWidth().padding(top=64.dp),horizontalAlignment=Alignment.Start,verticalArrangement=Arrangement.spacedBy(24.dp)){
         UiIcon("folder",Modifier.size(48.dp),MaterialTheme.colorScheme.primary)
         Text(title,style=MaterialTheme.typography.headlineLarge)
         Text(sub,style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant,textAlign=androidx.compose.ui.text.style.TextAlign.Center)

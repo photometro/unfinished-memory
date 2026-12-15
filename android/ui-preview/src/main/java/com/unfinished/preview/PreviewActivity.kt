@@ -82,7 +82,7 @@ val reviewPages=listOf(
     "seal|封存确认|封存","preview|原样预览|封存","clues|线索与逐图授权|封存","context|可选背景|封存","sealed|封存完成|封存",
     "recall|先回忆一下|遇见","original|揭晓原记录|遇见","response|此刻回应|遇见","revisit-done|相遇完成|遇见",
     "past|记忆列表|过去","memory|原始记录|过去","history|回忆与回应|过去",
-    "settings|设置|设置","appearance|外观与阅读|设置","encounter-settings|遇见偏好|设置","notifications|通知|设置",
+    "settings|设置|设置","appearance|外观与阅读|设置","encounter-settings|遇见偏好|设置","notifications|通知|设置","licenses|开源许可|设置",
     "ai-settings|AI 提供方|设置","privacy|内容与隐私|设置","data|数据管理|设置","about|关于未完成|设置",
     "loading|加载中|状态与规范","save-error|保存失败|状态与规范","empty|空状态|状态与规范","offline|离线状态|状态与规范","system|图标与组件|状态与规范"
 ).map { val s=it.split('|');ReviewPage(s[0],s[1],s[2]) }
@@ -102,6 +102,8 @@ class ReviewSession {
     var stopped by mutableStateOf(false)
     var authPhoto by mutableStateOf(false)
     var aiAgree by mutableStateOf(false)
+    var aiLayout by mutableIntStateOf(0)
+    var aiPrompt by mutableStateOf("")
     var query by mutableStateOf("")
     var contextMatches by mutableStateOf<Set<String>>(emptySet())
     var searching by mutableStateOf(false)
@@ -121,6 +123,7 @@ class ReviewSession {
     var commandBusy by mutableStateOf(false)
     var draftLoaded by mutableStateOf(false)
     var randomEnabled by mutableStateOf(true)
+    var notificationPreviewEnabled by mutableStateOf(false)
     var aiBase by mutableStateOf("")
     var aiModel by mutableStateOf("")
     var aiKey by mutableStateOf("")
@@ -138,7 +141,7 @@ class ReviewSession {
 }
 
 private fun parentOf(route:String)=when(route){
-    "home","encounter","welcome","write","journal","past","settings","system","empty","offline"->"home"
+    "home","encounter","welcome","write","journal","past","settings","empty","offline"->"home"
     "components","photos","photo-manage","ai-consent","drafts","seal","preview","save-error","loading"->"write"
     "clues","context","sealed"->"seal"
     "ai-preview"->"ai-consent"
@@ -149,6 +152,8 @@ private fun parentOf(route:String)=when(route){
     "revisit-done"->"home"
     "memory"->"past"
     "history"->"memory"
+    "about"->"settings"
+    "system","licenses"->"about"
     else->"settings"
 }
 
@@ -159,11 +164,12 @@ fun ReviewApp(request:LaunchReview){
     val prefs=remember{context.getSharedPreferences("ui-review-8812",0)}
     var route by rememberSaveable{mutableStateOf("home")}
     var backStack by rememberSaveable{mutableStateOf(arrayListOf<String>())}
-    var dark by rememberSaveable{mutableStateOf(prefs.getBoolean("dark",false))}
+    val systemDark = isSystemInDarkTheme()
+    var themeMode by rememberSaveable { mutableStateOf(prefs.getString("themeMode", null) ?: if (prefs.getBoolean("dark",false)) "dark" else "system") }
+    val dark = when (themeMode) { "dark" -> true; "light" -> false; else -> systemDark }
     var palette by rememberSaveable{mutableStateOf(prefs.getString("palette","sea")?:"sea")}
     var scale by rememberSaveable{mutableFloatStateOf(prefs.getFloat("scale",1f))}
     var reduced by rememberSaveable{mutableStateOf(prefs.getBoolean("reduced",false))}
-    var catalog by rememberSaveable{mutableStateOf(false)}
     var message by remember{mutableStateOf<String?>(null)}
     val session=remember{ReviewSession()}
     val repository=remember { MemoryRepository(context) }
@@ -383,13 +389,12 @@ fun ReviewApp(request:LaunchReview){
         catch(_:Exception){if(session.encounter?.session?.snapshotLocked!=true)message="回忆内容尚未保存，请重试。"}
     }
     LaunchedEffect(request){
-        route=request.screen.takeIf{it=="catalog"||reviewPages.any{p->p.id==it}}?:"home"
+        route=request.screen.takeIf{reviewPages.any{p->p.id==it}}?:"home"
         backStack=arrayListOf()
-        if(route=="catalog"){catalog=true;route="home"}
-        request.dark?.let{dark=it};request.scale?.let{scale=it}
+        request.dark?.let{themeMode=if(it) "dark" else "light"};request.scale?.let{scale=it}
     }
-    LaunchedEffect(dark,palette,scale,reduced){prefs.edit().putBoolean("dark",dark).putString("palette",palette).putFloat("scale",scale).putBoolean("reduced",reduced).apply()}
-    BackHandler(catalog||route!="home"){if(catalog)catalog=false else back()}
+    LaunchedEffect(themeMode,palette,scale,reduced){prefs.edit().putString("themeMode",themeMode).putString("palette",palette).putFloat("scale",scale).putBoolean("reduced",reduced).apply()}
+    BackHandler(route!="home"){back()}
     ReviewTheme(dark,palette,scale,reduced){
         val view=LocalView.current
         SideEffect {
@@ -398,32 +403,22 @@ fun ReviewApp(request:LaunchReview){
         }
         Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId=true },color=MaterialTheme.colorScheme.surface){
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),contentAlignment=Alignment.TopCenter){
-                AnimatedContent(route,modifier=Modifier.widthIn(max=520.dp).fillMaxSize().semantics { contentDescription="页面:$route" },label="page transition",
-                    transitionSpec={
-                        if(reduced)EnterTransition.None togetherWith ExitTransition.None
-                        else (fadeIn(spring(1f,1600f))+slideInHorizontally(spring(.9f,700f)){it/24}) togetherWith fadeOut(spring(1f,1600f))
-                    }){screen->
+                Box(Modifier.widthIn(max=520.dp).fillMaxSize().semantics { contentDescription="页面:$route" }){
+                    val screen=route
                     if(screen=="home"||screen=="encounter") {
                         val encounter=session.encounter
                         val home:@Composable ()->Unit={ReviewHome(encounter!=null,encounter?.memory?.let{com.unfinished.app.data.V1Rules.displayLabel(it)}.orEmpty()){next->if(next=="recall")session.action("recall") else go(next)}}
                         if(encounter!=null)VisibleReceipt("shore:${encounter.event.id}",onVisible={repository.shoreVisible(encounter.event.id)},content=home) else home()
                     }
-                    else ReviewScreen(screen,session,go,back,{message=it},{catalog=true},dark,{dark=it},palette,{palette=it},scale,{scale=it},reduced,{reduced=it},saveDraft,restoreDraft,gateway,repository)
+                    else ReviewScreen(screen,session,go,back,{message=it},dark,themeMode,{themeMode=it},palette,{palette=it},scale,{scale=it},reduced,{reduced=it},saveDraft,restoreDraft,gateway,repository)
                 }
-                if(message!=null)AlertDialog(onDismissRequest={message=null},title={Text("提示")},text={Text(message!!)},confirmButton={TextButton({message=null}){Text("知道了")}})
-            }
-        }
-        if(catalog)Dialog(onDismissRequest={catalog=false}){
-            Surface(shape=MaterialTheme.shapes.extraLarge,color=MaterialTheme.colorScheme.surface,modifier=Modifier.fillMaxWidth().fillMaxHeight(.9f)){
-                Column(Modifier.padding(20.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){Text("页面验收",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f));UiIconButton("关闭","close"){catalog=false}}
-                    Text("37 个原生视图 · 演示内容",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(top=12.dp)){
-                        reviewPages.groupBy{it.group}.forEach{(group,pages)->
-                            UiSection(group){UiGroup{pages.forEach{page->UiRow(page.title,icon="notes"){if(page.id=="sealed")session.sealConfirmed=false;catalog=false;go(page.id)}}}}
-                        }
+                if(session.busy && route=="seal") Surface(Modifier.fillMaxSize(),color=MaterialTheme.colorScheme.surface){
+                    Column(Modifier.fillMaxSize().padding(32.dp),verticalArrangement=Arrangement.Center, horizontalAlignment=Alignment.CenterHorizontally){
+                        Text("正在收好这一段",style=MaterialTheme.typography.headlineSmall)
+                        Spacer(Modifier.height(24.dp)); WavyLoading(reduced)
                     }
                 }
+                if(message!=null)AlertDialog(onDismissRequest={message=null},title={Text("提示")},text={Text(message!!)},confirmButton={TextButton({message=null}){Text("知道了")}})
             }
         }
     }

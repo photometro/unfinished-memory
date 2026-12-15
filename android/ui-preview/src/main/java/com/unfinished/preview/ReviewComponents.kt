@@ -1,6 +1,7 @@
 package com.unfinished.preview
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
@@ -11,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
@@ -36,6 +38,8 @@ private val iconPaths=mapOf(
     "description" to "M6 2h8l4 4v16H6zM14 2v5h4M9 12h6M9 16h6",
     "lock" to "M5 10 H19 V21 H5 Z M8 10 V6 A4 4 0 0 1 16 6 V10", "bookmark" to "M6 3h12v18l-6-4-6 4z",
     "notes" to "M4 5h16M4 10h16M4 15h10M4 20h7", "draw" to "M3 21l4-1L21 6l-4-4L3 16v5zm12-17l4 4",
+    "list" to "M4 6h.01M4 12h.01M4 18h.01M9 6h11M9 12h11M9 18h11",
+    "down" to "M12 4v15m-6-6 6 6 6-6",
     "info" to "M12 11 V17 M12 7 H12.01 M22 12 A10 10 0 1 1 2 12 A10 10 0 0 1 22 12",
     "security" to "M12 2l8 4v6c0 5-8 10-8 10S4 17 4 12V6l8-4z",
     "palette" to "M21 12 A9 9 0 1 0 12 21 H14 A2 2 0 0 0 14 17 H13 A2 2 0 0 1 13 13 H19 A2 2 0 0 0 21 12 Z M7 9 H7.01 M10 6 H10.01 M15 6 H15.01",
@@ -56,10 +60,16 @@ fun UiIcon(name:String, modifier:Modifier=Modifier.size(24.dp), color:Color=Loca
 }
 
 @Composable
-fun UiIconButton(label:String, icon:String, tonal:Boolean=false, action:()->Unit) {
+fun UiIconButton(label:String, icon:String, tonal:Boolean=false, highlight:Boolean=false, action:()->Unit) {
+    val interactions=remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val reduced=LocalReduced.current
+    val radius by animateDpAsState(if(pressed&&!reduced)14.dp else 24.dp,spring(.8f,600f),label="icon press")
+    val size by animateFloatAsState(if(pressed&&!reduced) .94f else 1f,spring(.8f,600f),label="icon scale")
     IconButton(onClick=action,modifier=Modifier.sizeIn(minWidth=48.dp,minHeight=48.dp)
-        .then(if(tonal)Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh,CircleShape) else Modifier)
-        .semantics { contentDescription=label }) { UiIcon(icon) }
+        .graphicsLayer{scaleX=size;scaleY=size}
+        .then(if(tonal || highlight || pressed)Modifier.background(if(highlight)MaterialTheme.colorScheme.primaryContainer else if(tonal)MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.secondaryContainer,RoundedCornerShape(radius)) else Modifier)
+        .semantics { contentDescription=label },interactionSource=interactions) { UiIcon(icon,Modifier.size(22.dp)) }
 }
 
 @Composable
@@ -69,11 +79,12 @@ fun UiButton(label:String, modifier:Modifier=Modifier, icon:String?=null, kind:S
     val reduced=LocalReduced.current
     val radius by animateDpAsState(if(pressed&&!reduced)16.dp else ReviewTokens.button,
         spring(dampingRatio=ReviewTokens.spatialDamping,stiffness=ReviewTokens.spatialStiffness),label="button corners")
+    val scale by animateFloatAsState(if(pressed&&!reduced) .97f else 1f,spring(.8f,600f),label="button press")
     val body:@Composable RowScope.()->Unit={
         if(icon!=null){UiIcon(icon,Modifier.size(20.dp));Spacer(Modifier.width(8.dp))}
         Text(label,style=MaterialTheme.typography.labelLarge)
     }
-    val m=modifier.heightIn(min=ReviewTokens.buttonMin)
+    val m=modifier.heightIn(min=ReviewTokens.buttonMin).graphicsLayer{scaleX=scale;scaleY=scale}
     when(kind){
         "outlined" -> OutlinedButton(action,m,enabled,shape=RoundedCornerShape(radius),interactionSource=interactions,content=body)
         "text" -> TextButton(action,m,enabled,interactionSource=interactions,content=body)
@@ -90,9 +101,9 @@ fun UiIntro(title:String, sub:String="") {
 
 @Composable
 fun UiNotice(text:String, icon:String="info") {
-    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer,RoundedCornerShape(20.dp)).padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-        UiIcon(icon,Modifier.padding(top=2.dp).size(22.dp),MaterialTheme.colorScheme.onSecondaryContainer)
-        Text(text,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSecondaryContainer)
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow,RoundedCornerShape(16.dp)).padding(16.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+        UiIcon(icon,Modifier.padding(top=2.dp).size(22.dp),MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

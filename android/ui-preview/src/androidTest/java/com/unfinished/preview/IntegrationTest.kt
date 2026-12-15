@@ -29,6 +29,7 @@ class IntegrationTest {
         compose.onNodeWithContentDescription("笔记正文").performTextClearance()
         compose.onNodeWithContentDescription("标题（可不填）").performTextInput(unique)
         compose.onNodeWithContentDescription("笔记正文").performTextInput("A quiet test memory")
+        compose.onNodeWithText("完成").performClick()
         compose.onNodeWithText("存草稿").performClick()
         compose.waitUntil(15000) { compose.onAllNodesWithText("草稿已保存。").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("知道了").performClick()
@@ -47,6 +48,16 @@ class IntegrationTest {
         compose.waitUntil(15000) { compose.onAllNodesWithText(unique).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(unique).performClick()
         compose.waitUntil(15000) { compose.onAllNodesWithText("A quiet test memory").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun themePaletteAndAppearanceOptionsDoNotCrash() {
+        compose.onNodeWithContentDescription("设置").performClick()
+        compose.onNodeWithText("外观与阅读").performClick()
+        compose.onNodeWithText("纸间紫", useUnmergedTree=true).performClick()
+        compose.onNodeWithText("跟随系统", useUnmergedTree=true).assertExists().performClick()
+        compose.onNodeWithText("深色", useUnmergedTree=true).performClick()
+        compose.onNodeWithText("纸间紫", useUnmergedTree=true).assertExists()
+        compose.onNodeWithText("跟随系统", useUnmergedTree=true).performClick()
     }
 
     @Test fun encryptedPhotoDraftSurvivesSeal() = runBlocking {
