@@ -1,143 +1,187 @@
-# 未完成 · Unfinished
+<div align="center" id="top">
 
-> 一款 local-first 的个人数字记忆应用：把当下留下来，让记忆在合适的时候回来。
+<img src="docs/images/unfinished/hero.svg" width="100%" alt="未完成 · Unfinished — 把当下留下来，和过去再见一面。">
 
-“未完成”不是把生活整理成一张张规整的清单，而是保留那些尚未想清楚的片段。用户可以先写下一句话，再决定要不要保留本地提取的候选线索；当记忆重新出现时，应用通过逐层提示让用户选择是否回看原文、暂缓或退出。
+### 未完成 · 本地优先的 Android 记忆应用
 
-## 目标
+写下今天的片段，留几条只有自己懂的线索。<br>
+下次遇见它时，先看看自己还记得什么。
 
-- 降低记录门槛：允许一段话、一个念头或一张图片先被留下。
-- 保留原始语境：原文、线索、回忆和后来产生的回应彼此分层，不互相覆盖。
-- 让记忆自然回来：通过可配置的浮现策略，在合适的时间重新遇见过去。
-- 把隐私放在默认位置：本地优先、可离线使用，联网能力由用户主动开启。
+**[留下](#keep) · [遇见](#meet) · [随你](#yours) · [进度](#status) · [运行](#build) · [问答](#faq)**
 
-## 核心体验
+<img src="docs/images/unfinished/divider.svg" width="100%" alt="潮汐分隔线">
 
-首页以潮岸环境为视觉背景，底部提供“过去”和“留下”两个主要入口。回忆、记录和设置等流程由原生 Compose 页面承载；首页与内页的视觉衔接仍在完善中。
+</div>
 
-| 入口 | 作用 | 主要流程 |
-| --- | --- | --- |
-| **留下** | 保存一段文字或照片 | 输入 → 草稿保存 → 照片整理 → 封存 |
-| **遇见** | 重新接近一段被封存的记忆 | Cue → Recall → Reveal → Reflection（完整自动浮现参数仍待标定） |
-| **过去** | 浏览已经保存的内容 | 记忆列表 → 记忆详情 |
+<a name="keep"></a>
 
-### 回忆线索
+<img src="docs/images/unfinished/keep.svg" width="100%" alt="留下。一句话，或一整页手帐。">
 
-当前“留下”流程会从原文生成少量本地候选词，用户明确采纳后才保存为 Cue。可配置 AI 提供方的代码仍独立存在，尚未接入这条原生记录流程；AI 不负责判断记忆价值或决定浮现顺序。
+「下午没有安排，沿着海边一直走。」
 
-### 记忆浮现
+- **先记下来。** 从「留下一段」开始，标题可以空着。写到一半存成草稿，下次接着写。
+- **给那天留个提示。** 挑一个词，比如「海风」。照片可以留在原文里，是否用作回忆线索由你逐张决定。
+- **封存前看一眼。** 选择偶然遇见、留给某一天，或静静保存。无论哪种方式，都能在「过去」找到它。
 
-模型结构已拆分为资格检查、发生决策、带权候选选择和回忆交互。V3 的发生与候选参数仍未标定，生产随机评估器尚未配置；交互设计保留先看 Cue，再由用户选择查看原文、暂缓或离开的路径。
+<p align="center">
+  <a href="docs/images/unfinished/home.png"><img src="docs/images/unfinished/home.png" width="32%" alt="安静首页，点蓝色纸页开始记录"></a>
+  <a href="docs/images/unfinished/write.png"><img src="docs/images/unfinished/write.png" width="32%" alt="笔记里写下散步的经过，配上海边的帆船"></a>
+  <a href="docs/images/unfinished/journal.png"><img src="docs/images/unfinished/journal.png" width="32%" alt="把同一幅海景、胶带和便签排成一页手帐"></a>
+</p>
 
-## 隐私与数据边界
+<sub>三组海报取自 Material 3 Expressive 交互原型，使用虚构记录和原创插图。点击可放大。[原生端进度](#status)</sub>
 
-- 首次启动自动创建匿名资料库，不要求登录。
-- 记忆优先保存在设备本地，断网时仍可完成记录、封存、浮现和回忆。
-- 部分本地字段使用 Android Keystore 管理的密钥与 AES-GCM 加密；照片原件和预览保存在应用私有目录并分别加密。
-- 可配置 AI 提供方只有在调用时才会收到相应输入；当前原生“留下”主流程使用本地候选词提取。
-- 服务端同步协议接收加密记录及必要元数据，不解密记忆正文；普通记录流程与完整多设备同步、媒体上传和恢复链路仍在实施中。
-- 账号绑定、管理后台和云端部署保留接口边界，默认不参与核心体验。
+<br>
 
-## 当前状态
+<a name="meet"></a>
 
-当前客户端版本为 `0.4.0`，包名为 `com.unfinished.app`。
+<img src="docs/images/unfinished/meet.svg" width="100%" alt="遇见。先想一想，再翻开那一天。">
 
-- ✅ 原生 Compose 首页及“过去”“留下”入口
-- ✅ 留下流程的草稿保存、照片私有副本、顺序管理与封存
-- ✅ Room 本地数据层与数据库迁移；敏感字段和本地媒体采用加密存储
-- ✅ Spring Boot 服务端已有匿名资料库、设备令牌和密文记录同步接口
-- 🚧 V3 随机发生评估器未配置，参数标定与长期模拟尚未完成
-- 🚧 新同步镜像/Outbox 尚未完整接入普通记录业务与端到端多设备恢复；媒体对象存储接口尚非实际云文件存储
-- 🚧 AI 提供方配置代码尚未接入当前原生记录主流程；账号体系、生产部署和正式签名尚未完成
+五十天后，首页出现一朵花。它告诉你那段记录的日期，**把原文留到你想看时再打开**。
 
-## 技术结构
+- **先回忆。** 你记得风很大，远处有一艘船。想不起更多，可以要一条线索，也可以直接打开。
+- **再读原文。** 翻到照片下方，才想起那句「走累了，就在台阶上坐了一会儿」。
+- **给过去写一句回应。** 后来的回忆和回应单独保存，原文依然是那天的样子。
 
-- **Android**：Kotlin、Jetpack Compose、Room、Android Keystore
-- **AI**：OpenAI Compatible HTTP API，可配置 Base URL、Model 和 API Key
-- **服务端**：Java 21、Spring Boot、PostgreSQL、Flyway
-- **原型**：HTML、CSS、JavaScript，用于验证信息架构、卡片交互和动效基准
-- **部署**：Docker Compose 模板，支持后续迁移到 ECS 或其他主机
+<p align="center">
+  <a href="docs/images/unfinished/encounter.png"><img src="docs/images/unfinished/encounter.png" width="32%" alt="遇见首页发出一份来自五十天前的邀请"></a>
+  <a href="docs/images/unfinished/recall.png"><img src="docs/images/unfinished/recall.png" width="32%" alt="深色回忆页，写下记得的事并查看海风线索"></a>
+  <a href="docs/images/unfinished/original.png"><img src="docs/images/unfinished/original.png" width="32%" alt="翻开沿着海边走了很久的原始记录，下面可以写回应"></a>
+</p>
 
-## 快速开始
+<br>
 
-### 运行 Android
+<a name="yours"></a>
 
-准备 JDK 21、Android SDK，并设置 `JAVA_HOME` 与 `ANDROID_HOME`。
+<img src="docs/images/unfinished/yours.svg" width="100%" alt="随你。颜色、字号、提醒，都由你选。">
+
+- **想读就去找。** 在「过去」按标题、日期、地点或人物查找。无需等到下一次相遇。
+- **按习惯阅读。** 纸间紫、晴海蓝、浅岸绿都能搭配浅色或深色界面。字号可放大到 200%，也能减少动态效果。
+- **不急着打开。** 在回忆页暂缓七天，或在设置里关掉偶然遇见。已封存的记录会保留。
+
+<p align="center">
+  <a href="docs/images/unfinished/past.png"><img src="docs/images/unfinished/past.png" width="32%" alt="深色模式下的过去页，按时间浏览并筛选记录"></a>
+  <a href="docs/images/unfinished/appearance.png"><img src="docs/images/unfinished/appearance.png" width="32%" alt="选择晴海蓝、明暗主题和阅读字号"></a>
+  <a href="docs/images/unfinished/notifications.png"><img src="docs/images/unfinished/notifications.png" width="32%" alt="仅作演示的锁屏提醒，不显示原文或照片"></a>
+</p>
+
+<img src="docs/images/unfinished/divider.svg" width="100%" alt="潮汐分隔线">
+
+<a name="status"></a>
+
+## 开发进度
+
+项目正在开发中。想体验新版原生界面，优先从 **[`:ui-preview`](android/ui-preview)** 开始。两个 Android 模块的用途不同。
+
+| 模块 | 可以查看的内容 |
+| --- | --- |
+| [`:ui-preview`](android/ui-preview) · `0.5.0-ui2` | 新版 Compose 界面，已接入本地笔记、草稿、照片导入、封存、查阅和回忆流程。自由手帐保存、AI 排版、系统通知、原生导出与重置仍为演示或待接入。 |
+| [`:app`](android/app) · `0.4.0` | 原客户端及共用的本地数据、媒体、AI 配置和同步代码。首页保留早期潮岸设计。 |
+| [服务端](server) | Spring Boot、PostgreSQL 与 Flyway。已提供匿名资料库、设备令牌和密文记录同步接口。完整多设备恢复和媒体对象存储仍在开发。 |
+
+「五十天后」是示例里的时间间隔。偶然遇见的发生概率与候选权重还在标定，不保证在某一天出现。正式签名和生产部署也尚未完成。
+
+<a name="build"></a>
+
+## 本地运行
+
+准备 JDK 21、Android SDK 36，设置 `JAVA_HOME` 和 `ANDROID_HOME`。设备或模拟器需要 Android 13（API 33）及以上。以下 PowerShell 命令从仓库根目录开始。
+
+### 看新版界面
 
 ```powershell
 cd android
-.\gradlew.bat :app:assembleDebug --offline
+.\gradlew.bat :ui-preview:assembleDebug -PintegrationIsolated
 ```
 
-从项目根目录使用构建脚本：
+将 `android/ui-preview/build/outputs/apk/debug/ui-preview-debug.apk` 安装到测试设备。点「留下一段」写一句话，再点「去封存」，选择「静静保存」并确认，再去「过去」找到它。
+
+默认构建的两个模块都使用 `com.unfinished.app`。上面的参数给调试包名加上 `.uiintegration` 后缀，便于与原客户端并存。调试包仅供本地体验。
+
+<details>
+<summary><b>构建原客户端与真机调试</b></summary>
+
+```powershell
+cd android
+.\gradlew.bat :app:assembleDebug
+```
+
+依赖已缓存时可追加 `--offline`。也可以从仓库根目录使用[构建脚本](tools/build-apk.ps1)。
 
 ```powershell
 .\tools\build-apk.ps1 -Mode debug
-```
-
-日常真机调试使用普通 Debug 包（固定 `com.unfinished.app` 包名和本机 Android Debug 签名），按 ADB 序列号明确指定设备：
-
-```powershell
 & "$env:ANDROID_HOME\platform-tools\adb.exe" devices -l
-.\tools\build-apk.ps1 -Mode debug -Install -TargetSerial <设备序列号>
+.\tools\build-apk.ps1 -Mode debug -Install -TargetSerial "替换为目标设备序列号"
 ```
 
-此流程只执行 `adb install -r` 覆盖更新，不卸载应用、不清除数据；安装前会核对 APK 包名和签名。两台或更多设备同时在线时必须传 `-TargetSerial`，避免误装到另一台设备。魅族上需先在系统设置中允许 USB 安装；后续相同包名、相同 Debug 签名的更新沿用已授权的 ADB 安装通道。若 Flyme 仍弹出系统级确认，那是设备策略，ADB 参数不能安全绕过。
+安装前核对包名、签名和设备序列号。脚本使用 `adb install -r` 覆盖安装。Flyme 等系统可能要求在手机上允许 USB 安装。性能测试使用独立的 [Macrobenchmark 模块](android/macrobenchmark)。
 
-正式签名配置与密钥保管尚未在此调试流程中设置；发行时再单独接入，不要把 Debug 包当作发行包。`native11benchmark` 等隔离包只用于 Macrobenchmark/自动化验证，不作为日常 UI 调试入口；性能基准部署与 Debug 覆盖安装是两条不同流程。
+</details>
 
-### 查看交互原型
+<details>
+<summary><b>查看浏览器原型</b></summary>
+
+如果本地工作区包含 `design/shape-app-20261210/serve.mjs`，可以用 Node.js 启动本页海报对应的原型。
 
 ```powershell
-cd prototype
-powershell -ExecutionPolicy Bypass -File .\start.ps1
+node design/shape-app-20261210/serve.mjs
 ```
 
-也可以直接打开 `prototype/index.html`。
+浏览器打开 `http://127.0.0.1:8812/index.html`。演示数据独立保存在浏览器中，请使用虚构内容。仓库里的 [prototype](prototype) 是早期交互版本，可运行 `powershell -File .\prototype\start.ps1` 查看。
 
-### 运行服务端
+</details>
 
-服务端需要 PostgreSQL 和 Java 21：
+<details>
+<summary><b>启动可选的同步服务</b></summary>
+
+本地记录不依赖服务端。单独运行 [Spring Boot 项目](server/pom.xml) 需要 Java 21、Maven 和 PostgreSQL。按照 [application.yml](server/src/main/resources/application.yml) 设置数据库连接和密码。
 
 ```powershell
 cd server
-mvn -DskipTests package
+mvn spring-boot:run
 ```
 
-### 使用 Docker Compose
+也可以从仓库根目录使用 Docker Compose。首次使用时复制环境模板，编辑 `deploy/.env` 并设置随机数据库密码，再启动服务。
 
 ```powershell
-Copy-Item deploy/.env.example deploy/.env
-# 编辑 deploy/.env，填写随机数据库密码
+if (!(Test-Path deploy/.env)) { Copy-Item deploy/.env.example deploy/.env }
+# 填好 deploy/.env 后再执行下一行
 docker compose --env-file deploy/.env -f deploy/docker-compose.yml up -d --build
 ```
 
-不要把真实密码、API Key、证书或本机配置提交到仓库。
+请勿提交真实密码、API Key、证书或本机配置。
 
-## 项目结构
+</details>
 
-```text
-android/          Android Compose 客户端
-server/           Spring Boot 匿名同步服务
-prototype/        可交互 UI 原型
-design/           图标与视觉探索稿
-docs/             API、ADR、数据库和设计规则
-plans/            动效与实施计划
-deploy/           Docker Compose 部署模板
-IMPROVEMENTS.md   版本改进与验收记录
-```
+<a name="faq"></a>
 
-当前进度以实际源码和 `IMPROVEMENTS.md` 为准；部分设计与验收文档保留历史过程记录。
+## 常见问题
 
-## 设计文档
+<details>
+<summary><b>需要注册或接入 AI 才能记录吗？</b></summary>
 
-- [动效与触摸反馈规范](docs/MOTION-TOKENS.md)
-- [可复用设计规则](docs/REUSE-RULES.md)
-- [产品上下文](docs/CONTEXT.md)
-- [API 草案](docs/api/openapi.yaml)
-- [数据库 ER 图](docs/database/ER.md)
-- [D2 图标设计](design/icon-options/icon-three-cards-balanced.svg)
+不需要。核心记录和查阅走本地资料库。候选词可以在设备上提取，只有你采纳的词才会保存为线索。网页里的 AI 排版使用本地规则演示，不会请求外部模型。
 
-## 开源说明
+</details>
 
-项目仍在持续完善中。当前仓库暂未声明具体开源许可证；如需将代码用于其他项目，请先联系作者确认授权范围。
+<details>
+<summary><b>封存后还能补充当时的想法吗？</b></summary>
+
+可以在再次遇见时写回应。原始记录、打开前的回忆和打开后的回应分开保存，后来写的话不会覆盖原文。
+
+</details>
+
+<details>
+<summary><b>换手机后，记忆会自动跟过来吗？</b></summary>
+
+目前不能依赖自动恢复。Android 端通过 Keystore 管理密钥，部分本地字段及应用私有的照片副本和缩略图采用加密存储。清除数据、卸载或丢失设备都可能导致内容丢失。请另行保留重要原件。
+
+</details>
+
+## 项目资料
+
+[产品背景](docs/CONTEXT.md) · [动效规范](docs/MOTION-TOKENS.md) · [设计复用](docs/REUSE-RULES.md) · [离线揭晓](docs/adr/0002-offline-reveal.md) · [API 草案](docs/api/openapi.yaml) · [数据库](docs/database/ER.md) · [实施记录](IMPROVEMENTS.md)
+
+仓库尚未声明开源许可证。如需在其他项目中使用代码或素材，请先联系作者确认授权范围。
+
+<p align="center"><a href="#top">回到顶部 ↑</a></p>
